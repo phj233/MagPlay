@@ -32,6 +32,7 @@ import top.phj233.magplay.ui.theme.GlassConfigPresets
 import top.phj233.magplay.ui.theme.LocalGlassConfig
 import top.phj233.magplay.ui.theme.MagPlayPalette
 import top.phj233.magplay.util.FormatUtils
+import top.phj233.magplay.util.IpGeoUtils
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.Backdrop
@@ -191,8 +192,13 @@ private fun PeerRow(
                     }
                 }
             }
+            val locationLabel = when {
+                peer.countryCode == "LAN" -> "${IpGeoUtils.countryCodeToFlag("LAN")} 局域网 · ${peer.address}"
+                peer.countryCode.length == 2 -> "${IpGeoUtils.countryCodeToFlag(peer.countryCode)} ${peer.countryCode} · ${peer.address}"
+                else -> peer.address
+            }
             Text(
-                text = peer.address,
+                text = locationLabel,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 style = MiuixTheme.textStyles.footnote2,

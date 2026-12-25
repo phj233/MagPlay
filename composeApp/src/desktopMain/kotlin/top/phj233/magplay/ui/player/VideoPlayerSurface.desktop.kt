@@ -29,6 +29,7 @@ import java.net.URI
 actual fun VideoPlayerSurface(
     streamUrl: String,
     title: String,
+    initialPositionMs: Long,
     onSnapshot: (PlayerUiSnapshot) -> Unit,
     onControllerReady: (PlayerController?) -> Unit,
     modifier: Modifier,

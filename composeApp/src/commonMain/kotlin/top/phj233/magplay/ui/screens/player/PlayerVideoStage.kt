@@ -47,6 +47,7 @@ import top.phj233.magplay.ui.state.ActiveStreamState
 import top.phj233.magplay.ui.theme.MagPlayPalette
 import top.phj233.magplay.util.FormatUtils
 import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Close1
@@ -98,13 +99,29 @@ internal fun PlayerVideoStage(
                 .background(Color.Black)
         },
     ) {
-        VideoPlayerSurface(
-            streamUrl = stream.streamUrl,
-            title = stream.fileName,
-            onSnapshot = onSnapshot,
-            onControllerReady = onControllerReady,
-            modifier = Modifier.fillMaxSize(),
-        )
+        if (stream.isReady) {
+            VideoPlayerSurface(
+                streamUrl = stream.streamUrl,
+                title = stream.fileName,
+                initialPositionMs = stream.resumePositionMs,
+                onSnapshot = onSnapshot,
+                onControllerReady = onControllerReady,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            Column(
+                modifier = Modifier.align(Alignment.Center),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                InfiniteProgressIndicator()
+                Text(
+                    text = "正在启动下载并准备播放…",
+                    style = MiuixTheme.textStyles.footnote1.copy(fontWeight = FontWeight.Medium),
+                    color = Color.White.copy(alpha = 0.88f),
+                )
+            }
+        }
 
         // 透明手势层：单击显隐控制栏，双击左右区域快退/快进 10 秒
         Box(

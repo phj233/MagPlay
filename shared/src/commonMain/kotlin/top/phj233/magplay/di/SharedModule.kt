@@ -5,6 +5,8 @@ import io.ktor.client.plugins.HttpTimeout
 import kotlinx.serialization.json.Json
 import org.koin.dsl.module
 import top.phj233.magplay.data.HistoryRepository
+import top.phj233.magplay.data.IpGeoRepository
+import top.phj233.magplay.data.PlaybackProgressRepository
 import top.phj233.magplay.data.SettingsRepository
 import top.phj233.magplay.data.TrackerRepository
 import top.phj233.magplay.engine.RqbitHttpEngine
@@ -28,6 +30,8 @@ val sharedModule = module {
         }
     }
     single { HistoryRepository(get()) }
+    single { IpGeoRepository(get(), get()) }
+    single { PlaybackProgressRepository(get()) }
     single { TrackerRepository(get(), get()) }
     single { SettingsRepository(get()) }
     single<TorrentEngine> { RqbitHttpEngine(get(), get()) }

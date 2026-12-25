@@ -35,6 +35,7 @@ interface PlayerController {
 expect fun VideoPlayerSurface(
     streamUrl: String,
     title: String,
+    initialPositionMs: Long = 0L,
     onSnapshot: (PlayerUiSnapshot) -> Unit = {},
     onControllerReady: (PlayerController?) -> Unit = {},
     modifier: Modifier = Modifier,

@@ -9,18 +9,22 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
+import kotlin.math.abs
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.delay
@@ -57,6 +61,7 @@ fun VideoPlayerScreen(
     contentPadding: PaddingValues,
     onToggleFullscreen: () -> Unit,
     onRefreshStats: () -> Unit,
+    onSaveProgress: (infoHash: String, fileIndex: Int, positionMs: Long, durationMs: Long) -> Unit,
     onReannounce: (String) -> Unit,
     onSelectVideo: (TorrentFileInfo) -> Unit,
     onAddTrackers: (String) -> Unit,
@@ -81,6 +86,33 @@ fun VideoPlayerScreen(
     var seekHint by remember { mutableStateOf<String?>(null) }
     var isDraggingSeek by remember { mutableStateOf(false) }
     var dragSeekFraction by remember { mutableFloatStateOf(0f) }
+    var lastSavedPosMs by remember(stream.infoHash, stream.fileIndex) { mutableLongStateOf(0L) }
+    val latestSnapshot by rememberUpdatedState(snapshot)
+    val currentOnSaveProgress by rememberUpdatedState(onSaveProgress)
+
+    // 检测到有效历史进度时提示用户已自动续播
+    LaunchedEffect(stream.infoHash, stream.fileIndex, stream.resumePositionMs) {
+        if (stream.resumePositionMs > 0L) {
+            onNotify("已从 ${FormatUtils.formatDuration(stream.resumePositionMs)} 继续播放")
+        }
+    }
+
+    // 每前进 ≥2s 自动落盘记忆播放位置，离开页面时再兜底保存一次
+    LaunchedEffect(snapshot.positionMs, snapshot.durationMs) {
+        val pos = snapshot.positionMs
+        if (pos >= 5_000L && abs(pos - lastSavedPosMs) >= 2_000L) {
+            lastSavedPosMs = pos
+            currentOnSaveProgress(stream.infoHash, stream.fileIndex, pos, snapshot.durationMs)
+        }
+    }
+    DisposableEffect(stream.infoHash, stream.fileIndex) {
+        onDispose {
+            val snap = latestSnapshot
+            if (snap.positionMs >= 5_000L) {
+                currentOnSaveProgress(stream.infoHash, stream.fileIndex, snap.positionMs, snap.durationMs)
+            }
+        }
+    }
 
     val hasSiblings = stream.siblingVideos.size > 1
     val enabledTrackerCount = trackers.count { it.enabled }

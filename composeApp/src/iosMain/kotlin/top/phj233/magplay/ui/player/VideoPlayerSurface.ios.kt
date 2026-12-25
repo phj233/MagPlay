@@ -8,13 +8,16 @@ import androidx.compose.ui.viewinterop.UIKitView
 import platform.AVFoundation.AVPlayer
 import platform.AVFoundation.pause
 import platform.AVFoundation.play
+import platform.AVFoundation.seekToTime
 import platform.AVKit.AVPlayerViewController
+import platform.CoreMedia.CMTimeMake
 import platform.Foundation.NSURL
 
 @Composable
 actual fun VideoPlayerSurface(
     streamUrl: String,
     title: String,
+    initialPositionMs: Long,
     onSnapshot: (PlayerUiSnapshot) -> Unit,
     onControllerReady: (PlayerController?) -> Unit,
     modifier: Modifier,
@@ -22,6 +25,9 @@ actual fun VideoPlayerSurface(
     val controller = remember(streamUrl) {
         val url = NSURL.URLWithString(streamUrl)
         val player = url?.let { AVPlayer(uRL = it) }
+        if (initialPositionMs > 0L) {
+            player?.seekToTime(CMTimeMake(value = initialPositionMs, timescale = 1000))
+        }
         AVPlayerViewController().apply {
             this.player = player
             showsPlaybackControls = true
