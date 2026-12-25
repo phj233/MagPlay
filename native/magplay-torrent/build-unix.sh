@@ -13,11 +13,15 @@ case "$MODE" in
     cargo build --release
     ;;
   ios)
-    # 构建 iOS 真机与模拟器静态库（仅在 macOS 上可用）
+    # 统一 iOS 部署版本为 15.0，避免 aws-lc-sys 与 Rust 链接器版本不一致（___chkstk_darwin 缺失）
+    export IPHONEOS_DEPLOYMENT_TARGET="15.0"
+    export CMAKE_OSX_DEPLOYMENT_TARGET="15.0"
+
+    # iOS 仅需静态库（staticlib），跳过 cdylib 链接以免触发多余符号检查
     rustup target add aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios
-    cargo build --release --target aarch64-apple-ios
-    cargo build --release --target aarch64-apple-ios-sim
-    cargo build --release --target x86_64-apple-ios
+    cargo rustc --lib --release --crate-type=staticlib --target aarch64-apple-ios
+    cargo rustc --lib --release --crate-type=staticlib --target aarch64-apple-ios-sim
+    cargo rustc --lib --release --crate-type=staticlib --target x86_64-apple-ios
 
     mkdir -p build/ios-sim
     lipo -create \
