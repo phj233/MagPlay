@@ -25,6 +25,42 @@ actual object PlatformStorage {
         return dir.absolutePath
     }
 
+    actual fun ensureMagPlayDir(path: String): String {
+        val base = File(path.trim()).takeIf { it.path.isNotBlank() } ?: File(defaultDownloadDir())
+        val target = if (base.name.equals("MagPlay", ignoreCase = true)) base else File(base, "MagPlay")
+        if (!target.exists()) target.mkdirs()
+        return target.absolutePath
+    }
+
+    actual fun migrateDirectory(oldDir: String, newDir: String): Result<Int> = runCatching {
+        val src = File(oldDir)
+        val dst = File(newDir)
+        if (!src.exists() || src.canonicalPath == dst.canonicalPath) return@runCatching 0
+        if (!dst.exists()) dst.mkdirs()
+        var moved = 0
+        src.walkBottomUp().forEach { entry ->
+            if (entry == src) return@forEach
+            val rel = entry.relativeTo(src).path
+            val target = File(dst, rel)
+            if (entry.isDirectory) {
+                target.mkdirs()
+                entry.delete()
+            } else {
+                target.parentFile?.mkdirs()
+                if (entry.renameTo(target)) {
+                    moved++
+                } else {
+                    entry.copyTo(target, overwrite = true)
+                    if (target.length() == entry.length()) {
+                        entry.delete()
+                        moved++
+                    }
+                }
+            }
+        }
+        moved
+    }
+
     actual fun readText(fileName: String): String? {
         val file = File(appDataDir(), fileName)
         return if (file.exists()) file.readText(Charsets.UTF_8) else null

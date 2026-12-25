@@ -3,6 +3,7 @@ pub mod tracker;
 
 use std::ffi::{CStr, CString, c_char};
 use std::net::SocketAddr;
+use std::num::NonZeroU32;
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 
@@ -12,13 +13,14 @@ use jni::JNIEnv;
 use jni::objects::{JClass, JString};
 use jni::sys::{jint, jstring};
 use librqbit::http_api::{HttpApi, HttpApiOptions};
-use librqbit::{DhtSessionConfig, Session, SessionOptions};
+use librqbit::limits::LimitsConfig;
+use librqbit::{ConnectionOptions, DhtSessionConfig, PeerConnectionOptions, Session, SessionOptions};
 use librqbit_dualstack_sockets::TcpListener;
-use tokio::runtime::Runtime;
+use tokio::runtime::{Builder, Runtime};
 use tokio::sync::Mutex;
 use tokio::task::JoinHandle;
 
-use crate::model::{EngineStartResult, ReannounceRequest};
+use crate::model::{EngineConfigDto, EngineStartResult, RateLimitsDto, ReannounceRequest};
 use crate::tracker::{normalize_trackers, reannounce_torrent};
 
 struct EngineInstance {
@@ -29,27 +31,87 @@ struct EngineInstance {
     default_trackers: Vec<String>,
 }
 
-struct EngineState {
+struct RuntimeHolder {
+    worker_threads: usize,
     runtime: Runtime,
+}
+
+struct EngineState {
+    runtime: std::sync::Mutex<Option<RuntimeHolder>>,
     instance: Mutex<Option<EngineInstance>>,
 }
 
 static ENGINE: OnceLock<EngineState> = OnceLock::new();
 
-fn engine_state() -> Result<&'static EngineState> {
-    if let Some(state) = ENGINE.get() {
-        return Ok(state);
-    }
-    let runtime = Runtime::new().context("failed to create tokio runtime")?;
-    let state = EngineState {
-        runtime,
+fn engine_state() -> &'static EngineState {
+    ENGINE.get_or_init(|| EngineState {
+        runtime: std::sync::Mutex::new(None),
         instance: Mutex::new(None),
-    };
-    Ok(ENGINE.get_or_init(|| state))
+    })
 }
 
-pub async fn start_engine(download_dir: String, trackers: Vec<String>) -> Result<u16> {
-    let state = engine_state()?;
+fn build_runtime(worker_threads: usize) -> Result<Runtime> {
+    let mut builder = Builder::new_multi_thread();
+    builder.enable_all();
+    if worker_threads > 0 {
+        builder.worker_threads(worker_threads.clamp(1, 32));
+    }
+    builder.build().context("failed to create tokio runtime")
+}
+
+/// 获取指定线程数的 Tokio Runtime；若当前无运行实例且线程数变化，则安全重建以使设置真正生效。
+fn with_runtime<T>(desired_threads: Option<usize>, f: impl FnOnce(&Runtime) -> T) -> Result<T> {
+    let state = engine_state();
+    let mut guard = state
+        .runtime
+        .lock()
+        .map_err(|_| anyhow::anyhow!("engine runtime mutex poisoned"))?;
+    let target = desired_threads.unwrap_or(0);
+    let needs_rebuild = match guard.as_ref() {
+        None => true,
+        Some(holder) => desired_threads.is_some() && holder.worker_threads != target,
+    };
+    if needs_rebuild {
+        // drop 旧 runtime 前须确保没有运行中的 EngineInstance
+        let rt = build_runtime(target)?;
+        *guard = Some(RuntimeHolder {
+            worker_threads: target,
+            runtime: rt,
+        });
+    }
+    let holder = guard.as_ref().expect("runtime initialized");
+    Ok(f(&holder.runtime))
+}
+
+fn install_panic_hook(log_dir: &str) {
+    static HOOK_SET: OnceLock<()> = OnceLock::new();
+    let dir = log_dir.to_string();
+    HOOK_SET.get_or_init(|| {
+        let log_path = PathBuf::from(dir).join(".magplay_panic.log");
+        let default_hook = std::panic::take_hook();
+        std::panic::set_hook(Box::new(move |info| {
+            let msg = format!("{info}\n");
+            let _ = std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(&log_path)
+                .and_then(|mut f| std::io::Write::write_all(&mut f, msg.as_bytes()));
+            default_hook(info);
+        }));
+    });
+}
+
+fn to_nonzero_bps(bps: Option<u32>) -> Option<NonZeroU32> {
+    bps.and_then(NonZeroU32::new)
+}
+
+pub async fn start_engine(
+    download_dir: String,
+    trackers: Vec<String>,
+    config: EngineConfigDto,
+) -> Result<u16> {
+    install_panic_hook(&download_dir);
+    let state = engine_state();
     let mut guard = state.instance.lock().await;
     if let Some(existing) = guard.as_ref() {
         return Ok(existing.port);
@@ -72,6 +134,30 @@ pub async fn start_engine(download_dir: String, trackers: Vec<String>) -> Result
         .into_iter()
         .filter_map(|s| url::Url::parse(&s).ok())
         .collect();
+
+    // 注入用户配置的并发连接、请求窗口、阻塞线程与初始化并发上限
+    session_opts.peer_limit = config.peer_limit.filter(|&v| v > 0).map(|v| v.clamp(8, 512));
+    session_opts.runtime_worker_threads = config
+        .blocking_worker_threads
+        .filter(|&v| v > 0)
+        .map(|v| v.clamp(1, 64));
+    session_opts.concurrent_init_limit = config
+        .concurrent_init_limit
+        .filter(|&v| v > 0)
+        .map(|v| v.clamp(1, 32));
+    session_opts.ratelimits = LimitsConfig {
+        download_bps: to_nonzero_bps(config.download_bps),
+        upload_bps: to_nonzero_bps(config.upload_bps),
+    };
+    if let Some(window) = config.max_request_window.filter(|&v| v > 0) {
+        session_opts.connect = Some(ConnectionOptions {
+            peer_opts: Some(PeerConnectionOptions {
+                max_request_window: Some(window.clamp(16, 1024)),
+                ..Default::default()
+            }),
+            ..Default::default()
+        });
+    }
 
     let session = Session::new_with_opts(output_dir, session_opts)
         .await
@@ -109,9 +195,7 @@ pub async fn start_engine(download_dir: String, trackers: Vec<String>) -> Result
 }
 
 pub async fn stop_engine() {
-    let Ok(state) = engine_state() else {
-        return;
-    };
+    let state = engine_state();
     let mut guard = state.instance.lock().await;
     if let Some(instance) = guard.take() {
         instance.server_task.abort();
@@ -119,8 +203,24 @@ pub async fn stop_engine() {
     }
 }
 
+pub async fn update_rate_limits(limits: RateLimitsDto) -> Result<()> {
+    let state = engine_state();
+    let guard = state.instance.lock().await;
+    if let Some(instance) = guard.as_ref() {
+        instance
+            .session
+            .ratelimits
+            .set_download_bps(to_nonzero_bps(limits.download_bps));
+        instance
+            .session
+            .ratelimits
+            .set_upload_bps(to_nonzero_bps(limits.upload_bps));
+    }
+    Ok(())
+}
+
 pub async fn trigger_reannounce(info_hash: String, trackers: Vec<String>) -> Result<String> {
-    let state = engine_state()?;
+    let state = engine_state();
     let guard = state.instance.lock().await;
     let instance = guard
         .as_ref()
@@ -141,9 +241,14 @@ pub async fn trigger_reannounce(info_hash: String, trackers: Vec<String>) -> Res
     Ok(serde_json::to_string(&result)?)
 }
 
-fn start_engine_json(download_dir: &str, trackers_json: &str) -> EngineStartResult {
+fn start_engine_json(download_dir: &str, trackers_json: &str, config_json: &str) -> EngineStartResult {
     let trackers: Vec<String> = serde_json::from_str(trackers_json).unwrap_or_default();
-    let result = engine_state().and_then(|s| s.runtime.block_on(start_engine(download_dir.to_string(), trackers)));
+    let config: EngineConfigDto = serde_json::from_str(config_json).unwrap_or_default();
+    let desired_threads = Some(config.tokio_worker_threads.unwrap_or(0));
+    let result = with_runtime(desired_threads, |rt| {
+        rt.block_on(start_engine(download_dir.to_string(), trackers, config))
+    })
+    .and_then(|r| r);
     match result {
         Ok(port) => EngineStartResult {
             ok: true,
@@ -158,14 +263,18 @@ fn start_engine_json(download_dir: &str, trackers_json: &str) -> EngineStartResu
     }
 }
 
+fn update_limits_json(limits_json: &str) {
+    let limits: RateLimitsDto = serde_json::from_str(limits_json).unwrap_or_default();
+    let _ = with_runtime(None, |rt| rt.block_on(update_rate_limits(limits)));
+}
+
 fn reannounce_json(request_json: &str) -> String {
     let parsed: Result<ReannounceRequest> =
         serde_json::from_str(request_json).context("invalid reannounce request JSON");
     let result = parsed.and_then(|req| {
-        let state = engine_state()?;
-        state
-            .runtime
-            .block_on(trigger_reannounce(req.info_hash, req.trackers))
+        with_runtime(None, |rt| {
+            rt.block_on(trigger_reannounce(req.info_hash, req.trackers))
+        })?
     });
     match result {
         Ok(json) => json,
@@ -183,29 +292,34 @@ fn reannounce_json(request_json: &str) -> String {
 pub extern "C" fn magplay_engine_start(
     download_dir: *const c_char,
     trackers_json: *const c_char,
+    config_json: *const c_char,
 ) -> *mut c_char {
     let dir = unsafe { cstr_to_str(download_dir) };
     let trackers = unsafe { cstr_to_str(trackers_json) };
-    let json = serde_json::to_string(&start_engine_json(dir, trackers))
+    let config = unsafe { cstr_to_str(config_json) };
+    let json = serde_json::to_string(&start_engine_json(dir, trackers, config))
         .unwrap_or_else(|e| format!("{{\"ok\":false,\"port\":0,\"error\":\"{e}\"}}"));
     CString::new(json).expect("json without nul").into_raw()
 }
 
 #[unsafe(no_mangle)]
+pub extern "C" fn magplay_engine_update_limits(limits_json: *const c_char) {
+    let limits = unsafe { cstr_to_str(limits_json) };
+    update_limits_json(limits);
+}
+
+#[unsafe(no_mangle)]
 pub extern "C" fn magplay_engine_stop() {
-    if let Ok(state) = engine_state() {
-        state.runtime.block_on(stop_engine());
-    }
+    let _ = with_runtime(None, |rt| rt.block_on(stop_engine()));
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn magplay_engine_port() -> u16 {
-    let Ok(state) = engine_state() else {
-        return 0;
-    };
-    state
-        .runtime
-        .block_on(async { state.instance.lock().await.as_ref().map(|i| i.port).unwrap_or(0) })
+    let state = engine_state();
+    with_runtime(None, |rt| {
+        rt.block_on(async { state.instance.lock().await.as_ref().map(|i| i.port).unwrap_or(0) })
+    })
+    .unwrap_or(0)
 }
 
 #[unsafe(no_mangle)]
@@ -234,12 +348,27 @@ unsafe fn cstr_to_str<'a>(ptr: *const c_char) -> &'a str {
 
 // ---------- JNI 导出接口（供 Android 与 Desktop JVM 使用） ----------
 
+#[cfg(target_os = "android")]
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_top_phj233_magplay_engine_NativeRqbit_nativeInitTls(
+    raw_env: *mut jni::sys::JNIEnv,
+    _class: JClass,
+    context: jni::sys::jobject,
+) {
+    let mut env = unsafe { jni022::EnvUnowned::from_raw(raw_env.cast()) };
+    let _ = env.with_env(|env| -> Result<(), jni022::errors::Error> {
+        let ctx = unsafe { jni022::objects::JObject::from_raw(env, context.cast()) };
+        rustls_platform_verifier::android::init_with_env(env, ctx)
+    });
+}
+
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_top_phj233_magplay_engine_NativeRqbit_nativeStart(
     mut env: JNIEnv,
     _class: JClass,
     download_dir: JString,
     trackers_json: JString,
+    config_json: JString,
 ) -> jstring {
     let dir: String = env
         .get_string(&download_dir)
@@ -249,9 +378,26 @@ pub extern "system" fn Java_top_phj233_magplay_engine_NativeRqbit_nativeStart(
         .get_string(&trackers_json)
         .map(|s| s.into())
         .unwrap_or_else(|_| "[]".to_string());
-    let json = serde_json::to_string(&start_engine_json(&dir, &trackers))
+    let config: String = env
+        .get_string(&config_json)
+        .map(|s| s.into())
+        .unwrap_or_else(|_| "{}".to_string());
+    let json = serde_json::to_string(&start_engine_json(&dir, &trackers, &config))
         .unwrap_or_else(|e| format!("{{\"ok\":false,\"port\":0,\"error\":\"{e}\"}}"));
     env.new_string(json).expect("jni string").into_raw()
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_top_phj233_magplay_engine_NativeRqbit_nativeUpdateLimits(
+    mut env: JNIEnv,
+    _class: JClass,
+    limits_json: JString,
+) {
+    let limits: String = env
+        .get_string(&limits_json)
+        .map(|s| s.into())
+        .unwrap_or_else(|_| "{}".to_string());
+    update_limits_json(&limits);
 }
 
 #[unsafe(no_mangle)]

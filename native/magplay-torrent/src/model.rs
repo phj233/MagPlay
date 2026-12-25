@@ -25,6 +25,32 @@ pub struct TrackerAnnounceDetail {
     pub error: Option<String>,
 }
 
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct EngineConfigDto {
+    #[serde(default)]
+    pub peer_limit: Option<usize>,
+    #[serde(default)]
+    pub max_request_window: Option<usize>,
+    #[serde(default)]
+    pub tokio_worker_threads: Option<usize>,
+    #[serde(default)]
+    pub blocking_worker_threads: Option<usize>,
+    #[serde(default)]
+    pub concurrent_init_limit: Option<usize>,
+    #[serde(default)]
+    pub download_bps: Option<u32>,
+    #[serde(default)]
+    pub upload_bps: Option<u32>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct RateLimitsDto {
+    #[serde(default)]
+    pub download_bps: Option<u32>,
+    #[serde(default)]
+    pub upload_bps: Option<u32>,
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct EngineStartResult {
     pub ok: bool,

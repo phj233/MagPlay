@@ -11,6 +11,23 @@ internal data class NativeStartResponse(
 )
 
 @Serializable
+internal data class NativeEngineConfig(
+    @SerialName("peer_limit") val peerLimit: Int? = null,
+    @SerialName("max_request_window") val maxRequestWindow: Int? = null,
+    @SerialName("tokio_worker_threads") val tokioWorkerThreads: Int? = null,
+    @SerialName("blocking_worker_threads") val blockingWorkerThreads: Int? = null,
+    @SerialName("concurrent_init_limit") val concurrentInitLimit: Int? = null,
+    @SerialName("download_bps") val downloadBps: Long? = null,
+    @SerialName("upload_bps") val uploadBps: Long? = null,
+)
+
+@Serializable
+internal data class NativeRateLimits(
+    @SerialName("download_bps") val downloadBps: Long? = null,
+    @SerialName("upload_bps") val uploadBps: Long? = null,
+)
+
+@Serializable
 internal data class NativeReannounceRequest(
     @SerialName("info_hash") val infoHash: String,
     val trackers: List<String>,
@@ -62,6 +79,7 @@ internal data class RqbitTorrentStats(
     val state: String = "initializing",
     val error: String? = null,
     @SerialName("progress_bytes") val progressBytes: Long = 0L,
+    @SerialName("uploaded_bytes") val uploadedBytes: Long = 0L,
     @SerialName("total_bytes") val totalBytes: Long = 0L,
     val finished: Boolean = false,
     val live: RqbitLiveStats? = null,
@@ -72,17 +90,51 @@ internal data class RqbitLiveStats(
     val snapshot: RqbitSnapshot = RqbitSnapshot(),
     @SerialName("download_speed") val downloadSpeed: RqbitSpeed = RqbitSpeed(),
     @SerialName("upload_speed") val uploadSpeed: RqbitSpeed = RqbitSpeed(),
+    @SerialName("time_remaining") val timeRemaining: RqbitTimeRemaining? = null,
+)
+
+@Serializable
+internal data class RqbitTimeRemaining(
+    @SerialName("human_readable") val humanReadable: String? = null,
 )
 
 @Serializable
 internal data class RqbitSnapshot(
+    @SerialName("fetched_bytes") val fetchedBytes: Long = 0L,
+    @SerialName("uploaded_bytes") val uploadedBytes: Long = 0L,
+    @SerialName("downloaded_and_checked_pieces") val checkedPieces: Int = 0,
     @SerialName("peer_stats") val peerStats: RqbitPeerStats = RqbitPeerStats(),
 )
 
 @Serializable
 internal data class RqbitPeerStats(
     val live: Int = 0,
+    @SerialName("live_seeders") val liveSeeders: Int = 0,
+    val connecting: Int = 0,
+    val queued: Int = 0,
+    val dead: Int = 0,
     val seen: Int = 0,
+)
+
+@Serializable
+internal data class RqbitPeerStatsResponse(
+    val peers: Map<String, RqbitPeerDetail> = emptyMap(),
+)
+
+@Serializable
+internal data class RqbitPeerDetail(
+    val state: String = "",
+    @SerialName("conn_kind") val connKind: String = "",
+    @SerialName("client_name") val clientName: String? = null,
+    val counters: RqbitPeerCounters = RqbitPeerCounters(),
+)
+
+@Serializable
+internal data class RqbitPeerCounters(
+    @SerialName("fetched_bytes") val fetchedBytes: Long = 0L,
+    @SerialName("uploaded_bytes") val uploadedBytes: Long = 0L,
+    @SerialName("downloaded_and_checked_pieces") val checkedPieces: Int = 0,
+    val errors: Int = 0,
 )
 
 @Serializable

@@ -1,7 +1,10 @@
 package top.phj233.magplay.engine
 
 import top.phj233.magplay.model.DownloadTask
+import top.phj233.magplay.model.EnginePerformanceConfig
 import top.phj233.magplay.model.MagnetInfo
+import top.phj233.magplay.model.PeerInfo
+import top.phj233.magplay.model.PieceMap
 import top.phj233.magplay.model.ReannounceReport
 
 /**
@@ -10,7 +13,12 @@ import top.phj233.magplay.model.ReannounceReport
 interface TorrentEngine {
     val streamBaseUrl: String?
 
-    suspend fun ensureStarted(downloadDir: String, trackers: List<String>): Result<Int>
+    suspend fun ensureStarted(
+        downloadDir: String,
+        trackers: List<String>,
+        config: EnginePerformanceConfig = EnginePerformanceConfig(),
+    ): Result<Int>
+    suspend fun updateRateLimits(downloadLimitKBps: Int, uploadLimitKBps: Int)
     suspend fun stop()
 
     suspend fun parseMagnet(magnetLink: String, extraTrackers: List<String>): Result<MagnetInfo>
@@ -31,6 +39,16 @@ interface TorrentEngine {
     suspend fun pauseTask(idOrHash: String): Result<Unit>
     suspend fun resumeTask(idOrHash: String): Result<Unit>
     suspend fun deleteTask(idOrHash: String, deleteFiles: Boolean): Result<Unit>
+
+    /**
+     * 查询当前活跃连接的节点（Peer）详情，类似 qBittorrent 用户面板。
+     */
+    suspend fun getLivePeers(idOrHash: String): Result<List<PeerInfo>>
+
+    /**
+     * 读取分片拥有位图（MSB-first），用于绘制分片下载占比与分布条。
+     */
+    suspend fun getPieceMap(idOrHash: String): Result<PieceMap>
 
     /**
      * 向指定或全局 Tracker 手动重新汇报，返回汇报统计结果。

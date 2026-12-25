@@ -27,4 +27,14 @@ object FormatUtils {
         val clamped = progress.coerceIn(0f, 1f)
         return "${(clamped * 100f).roundToInt()}%"
     }
+
+    fun formatDuration(ms: Long): String {
+        val totalSeconds = (ms / 1000L).coerceAtLeast(0L)
+        val hours = totalSeconds / 3600L
+        val minutes = (totalSeconds % 3600L) / 60L
+        val seconds = totalSeconds % 60L
+        val mm = minutes.toString().padStart(2, '0')
+        val ss = seconds.toString().padStart(2, '0')
+        return if (hours > 0L) "$hours:$mm:$ss" else "$mm:$ss"
+    }
 }

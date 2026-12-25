@@ -25,7 +25,8 @@ internal object NativeRqbit {
         }
     }
 
-    external fun nativeStart(downloadDir: String, trackersJson: String): String
+    external fun nativeStart(downloadDir: String, trackersJson: String, configJson: String): String
+    external fun nativeUpdateLimits(limitsJson: String)
     external fun nativeStop()
     external fun nativePort(): Int
     external fun nativeReannounce(requestJson: String): String

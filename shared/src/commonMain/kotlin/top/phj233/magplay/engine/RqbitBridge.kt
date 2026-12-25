@@ -5,7 +5,10 @@ package top.phj233.magplay.engine
  */
 expect object RqbitBridge {
     /** 启动内嵌 librqbit 会话与本地 HTTP Range 服务，返回监听端口。 */
-    fun start(downloadDir: String, trackersJson: String): String
+    fun start(downloadDir: String, trackersJson: String, configJson: String): String
+
+    /** 运行时热更新全局上传/下载限速（JSON）。 */
+    fun updateLimits(limitsJson: String)
 
     /** 停止内嵌 librqbit 会话与本地 HTTP 服务。 */
     fun stop()

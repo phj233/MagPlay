@@ -6,6 +6,10 @@ package top.phj233.magplay.data
 expect object PlatformStorage {
     fun appDataDir(): String
     fun defaultDownloadDir(): String
+    /** 确保目录存在，若未以 MagPlay 结尾则自动创建 MagPlay 子目录。 */
+    fun ensureMagPlayDir(path: String): String
+    /** 将旧目录中的文件迁移到新目录，返回迁移的文件数量。 */
+    fun migrateDirectory(oldDir: String, newDir: String): Result<Int>
     fun readText(fileName: String): String?
     fun writeText(fileName: String, content: String)
     fun currentEpochMs(): Long

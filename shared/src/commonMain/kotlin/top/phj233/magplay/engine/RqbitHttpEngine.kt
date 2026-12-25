@@ -2,14 +2,18 @@ package top.phj233.magplay.engine
 
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
+import io.ktor.client.request.header
 import io.ktor.client.request.parameter
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
+import io.ktor.client.statement.readRawBytes
 import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -17,7 +21,10 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import top.phj233.magplay.model.DownloadState
 import top.phj233.magplay.model.DownloadTask
+import top.phj233.magplay.model.EnginePerformanceConfig
 import top.phj233.magplay.model.MagnetInfo
+import top.phj233.magplay.model.PeerInfo
+import top.phj233.magplay.model.PieceMap
 import top.phj233.magplay.model.ReannounceReport
 import top.phj233.magplay.model.TorrentFileInfo
 import top.phj233.magplay.util.MagnetUriParser
@@ -37,13 +44,30 @@ class RqbitHttpEngine(
     override val streamBaseUrl: String?
         get() = port.takeIf { it > 0 }?.let { "http://127.0.0.1:$it" }
 
-    override suspend fun ensureStarted(downloadDir: String, trackers: List<String>): Result<Int> =
+    override suspend fun ensureStarted(
+        downloadDir: String,
+        trackers: List<String>,
+        config: EnginePerformanceConfig,
+    ): Result<Int> =
         startMutex.withLock {
             if (port > 0) return@withLock Result.success(port)
             withContext(Dispatchers.Default) {
                 runCatching {
                     val normalized = TrackerNormalizer.normalize(trackers)
-                    val raw = RqbitBridge.start(downloadDir, json.encodeToString(normalized))
+                    val configDto = NativeEngineConfig(
+                        peerLimit = config.peerLimit.takeIf { it > 0 },
+                        maxRequestWindow = config.maxRequestWindow.takeIf { it > 0 },
+                        tokioWorkerThreads = config.tokioWorkerThreads.takeIf { it > 0 },
+                        blockingWorkerThreads = config.blockingWorkerThreads.takeIf { it > 0 },
+                        concurrentInitLimit = config.concurrentInitLimit.takeIf { it > 0 },
+                        downloadBps = config.downloadLimitKBps.takeIf { it > 0 }?.let { it.toLong() * 1024L },
+                        uploadBps = config.uploadLimitKBps.takeIf { it > 0 }?.let { it.toLong() * 1024L },
+                    )
+                    val raw = RqbitBridge.start(
+                        downloadDir = downloadDir,
+                        trackersJson = json.encodeToString(normalized),
+                        configJson = json.encodeToString(configDto),
+                    )
                     val parsed = json.decodeFromString<NativeStartResponse>(raw)
                     if (!parsed.ok || parsed.port <= 0) {
                         error(parsed.error ?: "启动 librqbit 引擎失败")
@@ -53,6 +77,17 @@ class RqbitHttpEngine(
                 }
             }
         }
+
+    override suspend fun updateRateLimits(downloadLimitKBps: Int, uploadLimitKBps: Int) {
+        if (port <= 0) return
+        withContext(Dispatchers.Default) {
+            val dto = NativeRateLimits(
+                downloadBps = downloadLimitKBps.takeIf { it > 0 }?.let { it.toLong() * 1024L },
+                uploadBps = uploadLimitKBps.takeIf { it > 0 }?.let { it.toLong() * 1024L },
+            )
+            RqbitBridge.updateLimits(json.encodeToString(dto))
+        }
+    }
 
     override suspend fun stop() = startMutex.withLock {
         withContext(Dispatchers.Default) {
@@ -65,10 +100,22 @@ class RqbitHttpEngine(
         magnetLink: String,
         extraTrackers: List<String>,
     ): Result<MagnetInfo> = runCatching {
-        val merged = MagnetUriParser.mergeTrackers(magnetLink, extraTrackers)
+        val merged = MagnetUriParser.mergeTrackers(magnetLink, extraTrackers.take(MAX_PARSE_TRACKERS))
         val parsedUri = MagnetUriParser.parse(merged).getOrThrow()
-        val response = addTorrent(merged, listOnly = true, onlyFiles = null)
-        val files = response.details.files.orEmpty().mapIndexed { index, file ->
+
+        // 优先复用会话内已管理的种子元数据，避免重复请求网络
+        val cached = findManagedDetails(parsedUri.infoHash)
+
+        val details = if (cached != null && !cached.files.isNullOrEmpty()) {
+            cached
+        } else {
+            val added = addTorrent(merged, onlyFiles = null)
+            val idOrHash = added.id?.toString() ?: added.details.infoHash
+            pauseTask(idOrHash).onFailure { /* 刚添加处于初始化态时忽略暂停失败 */ }
+            added.details
+        }
+
+        val files = details.files.orEmpty().mapIndexed { index, file ->
             TorrentFileInfo(
                 index = index,
                 name = file.name,
@@ -78,8 +125,8 @@ class RqbitHttpEngine(
             )
         }
         MagnetInfo(
-            infoHash = response.details.infoHash,
-            name = response.details.name ?: parsedUri.displayName ?: response.details.infoHash,
+            infoHash = details.infoHash,
+            name = details.name ?: parsedUri.displayName ?: details.infoHash,
             totalSize = files.sumOf { it.size },
             files = files,
             magnetLink = merged,
@@ -92,9 +139,19 @@ class RqbitHttpEngine(
         fileIndex: Int,
         extraTrackers: List<String>,
     ): Result<Pair<DownloadTask, String>> = runCatching {
-        val merged = MagnetUriParser.mergeTrackers(magnetLink, extraTrackers)
-        val added = addTorrent(merged, listOnly = false, onlyFiles = listOf(fileIndex))
-        val task = added.details.toDomain(magnetLink = merged)
+        val merged = MagnetUriParser.mergeTrackers(magnetLink, extraTrackers.take(MAX_PARSE_TRACKERS))
+        val parsedUri = MagnetUriParser.parse(merged).getOrThrow()
+        val details = findManagedDetails(parsedUri.infoHash)
+            ?: addTorrent(merged, onlyFiles = null).details
+        val idOrHash = details.id?.toString() ?: details.infoHash
+        // 单文件种子无需过滤 only_files；多文件种子处于 initializing 态时先直接启动流式播放
+        if (details.files.orEmpty().size > 1) {
+            runCatching { updateOnlyFiles(idOrHash, listOf(fileIndex)) }.onFailure { err ->
+                if (err.message?.contains("initializing", ignoreCase = true) != true) throw err
+            }
+        }
+        resumeTask(idOrHash).onFailure { /* 已处于 live/initializing 状态无需中断 */ }
+        val task = details.toDomain(magnetLink = merged)
         // 使用 infoHash 作为流地址标识，避免重新汇报刷新会话 ID 后流地址失效
         task to streamUrlFor(task.infoHash, fileIndex)
     }
@@ -104,12 +161,13 @@ class RqbitHttpEngine(
         fileIndices: List<Int>,
         extraTrackers: List<String>,
     ): Result<DownloadTask> = runCatching {
-        val merged = MagnetUriParser.mergeTrackers(magnetLink, extraTrackers)
+        val merged = MagnetUriParser.mergeTrackers(magnetLink, extraTrackers.take(MAX_PARSE_TRACKERS))
         val added = addTorrent(
             magnetLink = merged,
-            listOnly = false,
             onlyFiles = fileIndices.takeIf { it.isNotEmpty() },
         )
+        val idOrHash = added.id?.toString() ?: added.details.infoHash
+        resumeTask(idOrHash).onFailure { /* 已处于 live/initializing 状态无需中断 */ }
         added.details.toDomain(magnetLink = merged)
     }
 
@@ -145,6 +203,46 @@ class RqbitHttpEngine(
         httpClient.post("${requireBaseUrl()}/torrents/$path").bodyOrThrow()
     }
 
+    override suspend fun getLivePeers(idOrHash: String): Result<List<PeerInfo>> = runCatching {
+        val base = requireBaseUrl()
+        val text = httpClient.get("$base/torrents/$idOrHash/peer_stats") {
+            parameter("state", "live")
+        }.bodyOrThrow()
+        val parsed = json.decodeFromString<RqbitPeerStatsResponse>(text)
+        parsed.peers.entries.map { (addr, detail) ->
+            PeerInfo(
+                address = addr,
+                clientName = detail.clientName?.takeIf { it.isNotBlank() } ?: "未知客户端",
+                connKind = detail.connKind.uppercase().ifBlank { "TCP" },
+                state = detail.state,
+                downloadedBytes = detail.counters.fetchedBytes,
+                uploadedBytes = detail.counters.uploadedBytes,
+                checkedPieces = detail.counters.checkedPieces,
+                errors = detail.counters.errors,
+            )
+        }.sortedByDescending { it.downloadedBytes + it.uploadedBytes }
+    }
+
+    override suspend fun getPieceMap(idOrHash: String): Result<PieceMap> = runCatching {
+        val base = requireBaseUrl()
+        val response = httpClient.get("$base/torrents/$idOrHash/haves") {
+            header(HttpHeaders.Accept, "application/octet-stream")
+        }
+        if (!response.status.isSuccess()) {
+            error("读取分片位图失败 (${response.status.value})")
+        }
+        val bytes = response.readRawBytes()
+        val total = response.headers["x-bitfield-len"]?.toIntOrNull() ?: (bytes.size * 8)
+        var completed = 0
+        for (i in 0 until total) {
+            val byteIdx = i / 8
+            if (byteIdx < bytes.size && (bytes[byteIdx].toInt() and (0x80 ushr (i % 8))) != 0) {
+                completed++
+            }
+        }
+        PieceMap(totalPieces = total, completedPieces = completed, bitfield = bytes)
+    }
+
     override suspend fun reannounce(
         infoHash: String,
         trackers: List<String>,
@@ -172,23 +270,50 @@ class RqbitHttpEngine(
     override fun streamUrlFor(idOrHash: String, fileIndex: Int): String =
         "${requireBaseUrl()}/torrents/$idOrHash/stream/$fileIndex"
 
+    private suspend fun findManagedDetails(infoHash: String): RqbitTorrentDetails? =
+        try {
+            val base = requireBaseUrl()
+            json.decodeFromString<RqbitTorrentDetails>(
+                httpClient.get("$base/torrents/$infoHash").bodyOrThrow(),
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+
     private suspend fun addTorrent(
         magnetLink: String,
-        listOnly: Boolean,
         onlyFiles: List<Int>?,
     ): RqbitAddResponse {
         val base = requireBaseUrl()
         val response = httpClient.post("$base/torrents") {
             parameter("overwrite", true)
             parameter("is_url", true)
-            if (listOnly) parameter("list_only", true)
-            if (!onlyFiles.isNullOrEmpty()) {
-                parameter("only_files", onlyFiles.joinToString(","))
-            }
             contentType(ContentType.Text.Plain)
             setBody(magnetLink)
         }
-        return json.decodeFromString(response.bodyOrThrow())
+        val added = json.decodeFromString<RqbitAddResponse>(response.bodyOrThrow())
+        if (!onlyFiles.isNullOrEmpty() && added.details.files.orEmpty().size > 1) {
+            val idOrHash = added.id?.toString() ?: added.details.infoHash
+            try {
+                updateOnlyFiles(idOrHash, onlyFiles)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (err: Exception) {
+                if (err.message?.contains("initializing", ignoreCase = true) != true) throw err
+            }
+        }
+        return added
+    }
+
+    private suspend fun updateOnlyFiles(idOrHash: String, onlyFiles: List<Int>) {
+        val base = requireBaseUrl()
+        val payload = """{"only_files":[${onlyFiles.joinToString(",")}]}"""
+        httpClient.post("$base/torrents/$idOrHash/update_only_files") {
+            contentType(ContentType.Application.Json)
+            setBody(payload)
+        }.bodyOrThrow()
     }
 
     private suspend fun fetchStats(base: String, idOrHash: String): RqbitTorrentStats? {
@@ -199,6 +324,11 @@ class RqbitHttpEngine(
 
     private fun requireBaseUrl(): String =
         streamBaseUrl ?: error("磁力引擎尚未启动")
+
+    private companion object {
+        // 避免将上百条 Tracker 全部拼入 magnet URI，其余由会话默认列表与 reannounce 覆盖
+        const val MAX_PARSE_TRACKERS = 25
+    }
 
     private suspend fun HttpResponse.bodyOrThrow(): String {
         val text = bodyAsText()
@@ -250,6 +380,14 @@ class RqbitHttpEngine(
                 )
             },
             error = s?.error,
+            uploadedBytes = s?.uploadedBytes ?: s?.live?.snapshot?.uploadedBytes ?: 0L,
+            fetchedBytes = s?.live?.snapshot?.fetchedBytes ?: 0L,
+            checkedPieces = s?.live?.snapshot?.checkedPieces ?: 0,
+            seeders = s?.live?.snapshot?.peerStats?.liveSeeders ?: 0,
+            connectingPeers = s?.live?.snapshot?.peerStats?.connecting ?: 0,
+            queuedPeers = s?.live?.snapshot?.peerStats?.queued ?: 0,
+            deadPeers = s?.live?.snapshot?.peerStats?.dead ?: 0,
+            etaText = s?.live?.timeRemaining?.humanReadable,
         )
     }
 }
