@@ -51,6 +51,11 @@ interface TorrentEngine {
     suspend fun getPieceMap(idOrHash: String): Result<PieceMap>
 
     /**
+     * 非破坏性并发探测各 Tracker 的真实可用状态与返回节点数，不影响当前下载/播放任务。
+     */
+    suspend fun probeTrackers(infoHash: String, trackers: List<String>): Result<ReannounceReport>
+
+    /**
      * 向指定或全局 Tracker 手动重新汇报，返回汇报统计结果。
      */
     suspend fun reannounce(infoHash: String, trackers: List<String>): Result<ReannounceReport>

@@ -27,6 +27,7 @@ import top.phj233.magplay.model.PeerInfo
 import top.phj233.magplay.model.PieceMap
 import top.phj233.magplay.model.ReannounceReport
 import top.phj233.magplay.model.TorrentFileInfo
+import top.phj233.magplay.model.TrackerAnnounceStatus
 import top.phj233.magplay.util.MagnetUriParser
 import top.phj233.magplay.util.MediaFileClassifier
 import top.phj233.magplay.util.TrackerNormalizer
@@ -62,6 +63,13 @@ class RqbitHttpEngine(
                         concurrentInitLimit = config.concurrentInitLimit.takeIf { it > 0 },
                         downloadBps = config.downloadLimitKBps.takeIf { it > 0 }?.let { it.toLong() * 1024L },
                         uploadBps = config.uploadLimitKBps.takeIf { it > 0 }?.let { it.toLong() * 1024L },
+                        enableDht = config.enableDht,
+                        enableLsd = config.enableLsd,
+                        enableUtp = config.enableUtp,
+                        enableUpnp = config.enableUpnp,
+                        ipv4Only = config.ipv4Only,
+                        listenPort = config.listenPort.takeIf { it in 1024..65535 },
+                        connectTimeoutSec = config.connectTimeoutSec.takeIf { it > 0 },
                     )
                     val raw = RqbitBridge.start(
                         downloadDir = downloadDir,
@@ -103,13 +111,13 @@ class RqbitHttpEngine(
         val merged = MagnetUriParser.mergeTrackers(magnetLink, extraTrackers.take(MAX_PARSE_TRACKERS))
         val parsedUri = MagnetUriParser.parse(merged).getOrThrow()
 
-        // 优先复用会话内已管理的种子元数据，避免重复请求网络
+        // 优先复用会话内已管理的种子元数据（含 fastresume 恢复任务），避免重复请求或误暂停正在下载的任务
         val cached = findManagedDetails(parsedUri.infoHash)
 
         val details = if (cached != null && !cached.files.isNullOrEmpty()) {
             cached
         } else {
-            val added = addTorrent(merged, onlyFiles = null)
+            val added = addTorrent(merged, onlyFiles = null, overwrite = false)
             val idOrHash = added.id?.toString() ?: added.details.infoHash
             pauseTask(idOrHash).onFailure { /* 刚添加处于初始化态时忽略暂停失败 */ }
             added.details
@@ -142,15 +150,25 @@ class RqbitHttpEngine(
         val merged = MagnetUriParser.mergeTrackers(magnetLink, extraTrackers.take(MAX_PARSE_TRACKERS))
         val parsedUri = MagnetUriParser.parse(merged).getOrThrow()
         val details = findManagedDetails(parsedUri.infoHash)
-            ?: addTorrent(merged, onlyFiles = null).details
+            ?: addTorrent(merged, onlyFiles = null, overwrite = false).details
         val idOrHash = details.id?.toString() ?: details.infoHash
         // 单文件种子无需过滤 only_files；多文件种子处于 initializing 态时先直接启动流式播放
         if (details.files.orEmpty().size > 1) {
-            runCatching { updateOnlyFiles(idOrHash, listOf(fileIndex)) }.onFailure { err ->
+            try {
+                updateOnlyFiles(idOrHash, listOf(fileIndex))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (err: Exception) {
                 if (err.message?.contains("initializing", ignoreCase = true) != true) throw err
             }
         }
-        resumeTask(idOrHash).onFailure { /* 已处于 live/initializing 状态无需中断 */ }
+        // 确保种子退出 PAUSED 状态并进入活跃下载（避免 ExoPlayer 首次打开即失败）
+        resumeTask(idOrHash).onFailure { err ->
+            val msg = err.message.orEmpty()
+            if (!msg.contains("already", ignoreCase = true) && !msg.contains("live", ignoreCase = true)) {
+                throw err
+            }
+        }
         val task = details.toDomain(magnetLink = merged)
         // 使用 infoHash 作为流地址标识，避免重新汇报刷新会话 ID 后流地址失效
         task to streamUrlFor(task.infoHash, fileIndex)
@@ -165,6 +183,7 @@ class RqbitHttpEngine(
         val added = addTorrent(
             magnetLink = merged,
             onlyFiles = fileIndices.takeIf { it.isNotEmpty() },
+            overwrite = true,
         )
         val idOrHash = added.id?.toString() ?: added.details.infoHash
         resumeTask(idOrHash).onFailure { /* 已处于 live/initializing 状态无需中断 */ }
@@ -243,19 +262,30 @@ class RqbitHttpEngine(
         PieceMap(totalPieces = total, completedPieces = completed, bitfield = bytes)
     }
 
+    override suspend fun probeTrackers(
+        infoHash: String,
+        trackers: List<String>,
+    ): Result<ReannounceReport> = runTrackerCommand(infoHash, trackers, RqbitBridge::probeTrackers)
+
     override suspend fun reannounce(
         infoHash: String,
         trackers: List<String>,
+    ): Result<ReannounceReport> = runTrackerCommand(infoHash, trackers, RqbitBridge::reannounce)
+
+    private suspend fun runTrackerCommand(
+        infoHash: String,
+        trackers: List<String>,
+        invokeNative: (String) -> String,
     ): Result<ReannounceReport> = withContext(Dispatchers.Default) {
         runCatching {
             val request = NativeReannounceRequest(
                 infoHash = infoHash,
                 trackers = TrackerNormalizer.normalize(trackers),
             )
-            val raw = RqbitBridge.reannounce(json.encodeToString(request))
+            val raw = invokeNative(json.encodeToString(request))
             val parsed = json.decodeFromString<NativeReannounceResponse>(raw)
             if (!parsed.ok) {
-                error(parsed.error ?: "Tracker 重新汇报失败")
+                error(parsed.error ?: "Tracker 汇报失败")
             }
             ReannounceReport(
                 infoHash = parsed.infoHash.ifBlank { infoHash },
@@ -263,6 +293,14 @@ class RqbitHttpEngine(
                 trackersChecked = parsed.trackersChecked,
                 trackersSucceeded = parsed.trackersSucceeded,
                 message = parsed.message,
+                details = parsed.details.map { detail ->
+                    TrackerAnnounceStatus(
+                        url = detail.url,
+                        ok = detail.ok,
+                        peers = detail.peers,
+                        error = detail.error,
+                    )
+                },
             )
         }
     }
@@ -285,10 +323,11 @@ class RqbitHttpEngine(
     private suspend fun addTorrent(
         magnetLink: String,
         onlyFiles: List<Int>?,
+        overwrite: Boolean = true,
     ): RqbitAddResponse {
         val base = requireBaseUrl()
         val response = httpClient.post("$base/torrents") {
-            parameter("overwrite", true)
+            parameter("overwrite", overwrite)
             parameter("is_url", true)
             contentType(ContentType.Text.Plain)
             setBody(magnetLink)

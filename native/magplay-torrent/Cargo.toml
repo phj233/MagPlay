@@ -1,8 +1,8 @@
 [package]
 name = "magplay-torrent"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
-license = "MIT"
+license-file = "../../LICENSE"
 
 [lib]
 name = "magplay_torrent"
@@ -14,6 +14,7 @@ axum = "0.8"
 jni = "0.21"
 librqbit = { version = "9.1.0", default-features = false, features = ["rust-tls", "http-api", "tracing-subscriber-utils"] }
 librqbit-dualstack-sockets = "0.7"
+reqwest = { version = "0.13", default-features = false, features = ["rustls"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 tokio = { version = "1.45", features = ["rt-multi-thread", "net", "sync", "time"] }

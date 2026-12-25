@@ -8,10 +8,15 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -28,6 +33,7 @@ import top.phj233.magplay.ui.components.GlassSectionHeader
 import top.phj233.magplay.ui.components.PreferenceIcon
 import top.phj233.magplay.ui.components.PrimaryGlassButton
 import top.phj233.magplay.ui.components.SecondaryGlassButton
+import top.phj233.magplay.ui.components.TranslucentGlassInput
 import top.phj233.magplay.ui.theme.MagPlayPalette
 import top.yukonga.miuix.kmp.basic.Slider
 import top.yukonga.miuix.kmp.basic.Text
@@ -38,6 +44,7 @@ import top.yukonga.miuix.kmp.icon.symbol.Layers
 import top.yukonga.miuix.kmp.icon.symbol.Refresh
 import top.yukonga.miuix.kmp.icon.symbol.Reset
 import top.yukonga.miuix.kmp.icon.symbol.Tune
+import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -61,9 +68,18 @@ fun EnginePerformanceScreen(
     val haptic = LocalHapticFeedback.current
     val accent = MagPlayPalette.accent(isDark)
     val needsRestart = engineRunning && appliedConfig != null && !config.hasSameRuntimeTopology(appliedConfig)
+    val portState = rememberTextFieldState(initialText = if (config.listenPort > 0) config.listenPort.toString() else "")
+    LaunchedEffect(config.listenPort) {
+        val expected = if (config.listenPort > 0) config.listenPort.toString() else ""
+        if (portState.text.toString() != expected) {
+            portState.setTextAndPlaceCursorAtEnd(expected)
+        }
+    }
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier
+            .fillMaxSize()
+            .imePadding(),
         contentPadding = PaddingValues(
             start = 16.dp,
             end = 16.dp,
@@ -143,6 +159,117 @@ fun EnginePerformanceScreen(
                         onUpdate(false) { EnginePerformanceConfig.fromPreset(idx, it) }
                     },
                 )
+            }
+        }
+
+        // P2P 发现与传输协议（默认全开，空队列热重载）
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                GlassSectionHeader(
+                    title = "P2P 发现与协议",
+                    trailing = { StatusTag(text = "PEX 常开", color = accent) },
+                )
+                GlassGroup(isDark = isDark) {
+                    SwitchPreference(
+                        title = "DHT 分布式网络 (BEP-5)",
+                        summary = "无 Tracker 也能发现节点，已启用路由表持久化与 6 引导节点",
+                        checked = config.enableDht,
+                        onCheckedChange = { enabled ->
+                            haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                            onUpdate(false) { it.copy(presetIndex = 4, enableDht = enabled) }
+                        },
+                    )
+                    GlassInsetDivider(isDark)
+                    SwitchPreference(
+                        title = "uTP 传输协议 (BEP-29)",
+                        summary = "穿透 NAT 并连接更多 qBittorrent / 移动端节点",
+                        checked = config.enableUtp,
+                        onCheckedChange = { enabled ->
+                            haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                            onUpdate(false) { it.copy(presetIndex = 4, enableUtp = enabled) }
+                        },
+                    )
+                    GlassInsetDivider(isDark)
+                    SwitchPreference(
+                        title = "UPnP 自动端口映射",
+                        summary = "自动向家用路由器申请端口转发，提升入站连接速度",
+                        checked = config.enableUpnp,
+                        onCheckedChange = { enabled ->
+                            haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                            onUpdate(false) { it.copy(presetIndex = 4, enableUpnp = enabled) }
+                        },
+                    )
+                    GlassInsetDivider(isDark)
+                    SwitchPreference(
+                        title = "LSD 局域网发现 (BEP-14)",
+                        summary = "同一 Wi-Fi / 局域网内零外网带宽高速互传",
+                        checked = config.enableLsd,
+                        onCheckedChange = { enabled ->
+                            haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                            onUpdate(false) { it.copy(presetIndex = 4, enableLsd = enabled) }
+                        },
+                    )
+                    GlassInsetDivider(isDark)
+                    SwitchPreference(
+                        title = "仅使用 IPv4",
+                        summary = "当 IPv6 线路异常导致节点大量超时时可开启",
+                        checked = config.ipv4Only,
+                        onCheckedChange = { enabled ->
+                            haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                            onUpdate(false) { it.copy(presetIndex = 4, ipv4Only = enabled) }
+                        },
+                    )
+                    GlassInsetDivider(isDark)
+                    ConcurrencySliderRow(
+                        title = "节点连接超时",
+                        summary = "弱网下调小可更快淘汰死节点，把连接槽留给快节点",
+                        valueText = "${config.connectTimeoutSec} 秒",
+                        value = config.connectTimeoutSec.toFloat(),
+                        valueRange = 3f..20f,
+                        step = 1,
+                        accent = accent,
+                        onValueChange = { next ->
+                            onUpdate(false) { it.copy(presetIndex = 4, connectTimeoutSec = next) }
+                        },
+                    )
+                    GlassInsetDivider(isDark)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = "监听端口（留空或 0 为随机）",
+                            style = MiuixTheme.textStyles.body2.copy(fontWeight = FontWeight.Medium),
+                            color = MiuixTheme.colorScheme.onBackground,
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            TranslucentGlassInput(
+                                state = portState,
+                                label = "1024 - 65535",
+                                isDark = isDark,
+                                lineLimits = TextFieldLineLimits.SingleLine,
+                                modifier = Modifier.weight(1f),
+                            )
+                            SecondaryGlassButton(
+                                text = "应用",
+                                isDark = isDark,
+                                onClick = {
+                                    val parsed = portState.text.toString().trim().toIntOrNull() ?: 0
+                                    val safePort = if (parsed in 1024..65535) parsed else 0
+                                    portState.setTextAndPlaceCursorAtEnd(if (safePort > 0) safePort.toString() else "")
+                                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                    onUpdate(false) { it.copy(presetIndex = 4, listenPort = safePort) }
+                                },
+                            )
+                        }
+                    }
+                }
             }
         }
 

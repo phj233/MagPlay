@@ -20,6 +20,9 @@ actual object RqbitBridge {
 
     actual fun port(): Int = NativeRqbit.nativePort()
 
+    actual fun probeTrackers(requestJson: String): String =
+        NativeRqbit.nativeProbeTrackers(requestJson)
+
     actual fun reannounce(requestJson: String): String =
         NativeRqbit.nativeReannounce(requestJson)
 }

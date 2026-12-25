@@ -41,6 +41,20 @@ pub struct EngineConfigDto {
     pub download_bps: Option<u32>,
     #[serde(default)]
     pub upload_bps: Option<u32>,
+    #[serde(default)]
+    pub enable_dht: Option<bool>,
+    #[serde(default)]
+    pub enable_lsd: Option<bool>,
+    #[serde(default)]
+    pub enable_utp: Option<bool>,
+    #[serde(default)]
+    pub enable_upnp: Option<bool>,
+    #[serde(default)]
+    pub ipv4_only: Option<bool>,
+    #[serde(default)]
+    pub listen_port: Option<u16>,
+    #[serde(default)]
+    pub connect_timeout_sec: Option<u64>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]

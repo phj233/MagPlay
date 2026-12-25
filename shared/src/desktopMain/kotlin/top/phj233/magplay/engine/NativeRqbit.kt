@@ -29,5 +29,6 @@ internal object NativeRqbit {
     external fun nativeUpdateLimits(limitsJson: String)
     external fun nativeStop()
     external fun nativePort(): Int
+    external fun nativeProbeTrackers(requestJson: String): String
     external fun nativeReannounce(requestJson: String): String
 }

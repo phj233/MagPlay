@@ -2,26 +2,31 @@ pub mod model;
 pub mod tracker;
 
 use std::ffi::{CStr, CString, c_char};
-use std::net::SocketAddr;
+use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::num::NonZeroU32;
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
+use std::time::Duration;
 
 use anyhow::{Context, Result};
 use axum::serve::Listener;
 use jni::JNIEnv;
 use jni::objects::{JClass, JString};
 use jni::sys::{jint, jstring};
+use librqbit::dht::DhtPersistenceConfig;
 use librqbit::http_api::{HttpApi, HttpApiOptions};
 use librqbit::limits::LimitsConfig;
-use librqbit::{ConnectionOptions, DhtSessionConfig, PeerConnectionOptions, Session, SessionOptions};
+use librqbit::{
+    ConnectionOptions, DhtSessionConfig, ListenerMode, ListenerOptions, PeerConnectionOptions,
+    Session, SessionOptions, SessionPersistenceConfig,
+};
 use librqbit_dualstack_sockets::TcpListener;
 use tokio::runtime::{Builder, Runtime};
 use tokio::sync::Mutex;
 use tokio::task::JoinHandle;
 
 use crate::model::{EngineConfigDto, EngineStartResult, RateLimitsDto, ReannounceRequest};
-use crate::tracker::{normalize_trackers, reannounce_torrent};
+use crate::tracker::{normalize_trackers, probe_trackers_only, reannounce_torrent};
 
 struct EngineInstance {
     port: u16,
@@ -122,20 +127,67 @@ pub async fn start_engine(
         .with_context(|| format!("failed to create download dir: {download_dir}"))?;
 
     let mut session_opts = SessionOptions::default();
-    // Android/iOS 无可写 $HOME，必须关闭 DHT 磁盘持久化与 LSD 多播以免会话初始化失败
-    session_opts.persistence = None;
-    session_opts.dht = Some(DhtSessionConfig {
-        persistence: None,
-        port: None,
+    // 启用基于可写下载目录的 JSON 会话持久化、fastresume 与 DHT 路由表持久化，
+    // 不依赖 $HOME 即可在 Android/Desktop/iOS 全平台热启动 DHT 并保留已下载分片。
+    let persistence_dir = output_dir.join(".magplay_session");
+    std::fs::create_dir_all(&persistence_dir)
+        .with_context(|| format!("failed to create session dir: {}", persistence_dir.display()))?;
+    let dht_state_file = persistence_dir.join("dht.json");
+    session_opts.persistence = Some(SessionPersistenceConfig::Json {
+        folder: Some(persistence_dir),
+    });
+    session_opts.fastresume = true;
+    let enable_dht = config.enable_dht.unwrap_or(true);
+    let enable_lsd = config.enable_lsd.unwrap_or(true);
+    let enable_utp = config.enable_utp.unwrap_or(true);
+    let enable_upnp = config.enable_upnp.unwrap_or(true);
+    let ipv4_only = config.ipv4_only.unwrap_or(false);
+    let listen_port = config.listen_port.filter(|&p| p >= 1024).unwrap_or(0);
+
+    session_opts.ipv4_only = ipv4_only;
+    session_opts.dht = if enable_dht {
+        Some(DhtSessionConfig {
+            bootstrap_addrs: Some(vec![
+                "dht.transmissionbt.com:6881".to_string(),
+                "dht.libtorrent.org:25401".to_string(),
+                "router.bittorrent.com:6881".to_string(),
+                "router.utorrent.com:6881".to_string(),
+                "dht.aelitis.com:6881".to_string(),
+                "router.silotis.us:6881".to_string(),
+            ]),
+            persistence: Some(DhtPersistenceConfig {
+                config_filename: Some(dht_state_file),
+                ..Default::default()
+            }),
+            port: None,
+        })
+    } else {
+        None
+    };
+    let listen_addr: SocketAddr = if ipv4_only {
+        (Ipv4Addr::UNSPECIFIED, listen_port).into()
+    } else {
+        (Ipv6Addr::UNSPECIFIED, listen_port).into()
+    };
+    // 默认开启双栈 TCP + uTP 监听与 UPnP 映射，提升穿透能力与入站可连接性
+    session_opts.listen = Some(ListenerOptions {
+        mode: if enable_utp {
+            ListenerMode::TcpAndUtp
+        } else {
+            ListenerMode::TcpOnly
+        },
+        listen_addr,
+        enable_upnp_port_forwarding: enable_upnp,
+        ipv4_only,
         ..Default::default()
     });
-    session_opts.disable_local_service_discovery = true;
+    session_opts.disable_local_service_discovery = !enable_lsd;
     session_opts.trackers = normalize_trackers(&trackers)
         .into_iter()
         .filter_map(|s| url::Url::parse(&s).ok())
         .collect();
 
-    // 注入用户配置的并发连接、请求窗口、阻塞线程与初始化并发上限
+    // 注入用户配置的并发连接、请求窗口、超时、阻塞线程与初始化并发上限
     session_opts.peer_limit = config.peer_limit.filter(|&v| v > 0).map(|v| v.clamp(8, 512));
     session_opts.runtime_worker_threads = config
         .blocking_worker_threads
@@ -149,10 +201,16 @@ pub async fn start_engine(
         download_bps: to_nonzero_bps(config.download_bps),
         upload_bps: to_nonzero_bps(config.upload_bps),
     };
-    if let Some(window) = config.max_request_window.filter(|&v| v > 0) {
+    let max_window = config.max_request_window.filter(|&v| v > 0).map(|v| v.clamp(16, 1024));
+    let connect_timeout = config
+        .connect_timeout_sec
+        .filter(|&v| v > 0)
+        .map(|v| Duration::from_secs(v.clamp(3, 30)));
+    if max_window.is_some() || connect_timeout.is_some() {
         session_opts.connect = Some(ConnectionOptions {
             peer_opts: Some(PeerConnectionOptions {
-                max_request_window: Some(window.clamp(16, 1024)),
+                max_request_window: max_window,
+                connect_timeout,
                 ..Default::default()
             }),
             ..Default::default()
@@ -220,25 +278,59 @@ pub async fn update_rate_limits(limits: RateLimitsDto) -> Result<()> {
 }
 
 pub async fn trigger_reannounce(info_hash: String, trackers: Vec<String>) -> Result<String> {
-    let state = engine_state();
-    let guard = state.instance.lock().await;
-    let instance = guard
-        .as_ref()
-        .context("torrent engine is not running")?;
+    let (session, download_dir, default_trackers) = {
+        let state = engine_state();
+        let guard = state.instance.lock().await;
+        let instance = guard
+            .as_ref()
+            .context("torrent engine is not running")?;
+        (
+            instance.session.clone(),
+            instance.download_dir.clone(),
+            instance.default_trackers.clone(),
+        )
+    };
 
     let merged = if trackers.is_empty() {
-        instance.default_trackers.clone()
+        default_trackers
     } else {
         trackers
     };
-    let result = reannounce_torrent(
-        &instance.session,
-        &instance.download_dir,
-        &info_hash,
-        &merged,
-    )
-    .await?;
+    let result = reannounce_torrent(&session, &download_dir, &info_hash, &merged).await?;
     Ok(serde_json::to_string(&result)?)
+}
+
+pub async fn trigger_probe_trackers(info_hash: String, trackers: Vec<String>) -> Result<String> {
+    let merged = if trackers.is_empty() {
+        let state = engine_state();
+        let guard = state.instance.lock().await;
+        guard
+            .as_ref()
+            .map(|i| i.default_trackers.clone())
+            .unwrap_or_default()
+    } else {
+        trackers
+    };
+    let result = probe_trackers_only(&info_hash, &merged).await?;
+    Ok(serde_json::to_string(&result)?)
+}
+
+fn probe_trackers_json(request_json: &str) -> String {
+    let parsed: Result<ReannounceRequest> =
+        serde_json::from_str(request_json).context("invalid probe request JSON");
+    let result = parsed.and_then(|req| {
+        with_runtime(None, |rt| {
+            rt.block_on(trigger_probe_trackers(req.info_hash, req.trackers))
+        })?
+    });
+    match result {
+        Ok(json) => json,
+        Err(err) => serde_json::json!({
+            "ok": false,
+            "error": format!("{err:#}")
+        })
+        .to_string(),
+    }
 }
 
 fn start_engine_json(download_dir: &str, trackers_json: &str, config_json: &str) -> EngineStartResult {
@@ -320,6 +412,13 @@ pub extern "C" fn magplay_engine_port() -> u16 {
         rt.block_on(async { state.instance.lock().await.as_ref().map(|i| i.port).unwrap_or(0) })
     })
     .unwrap_or(0)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn magplay_probe_trackers(request_json: *const c_char) -> *mut c_char {
+    let req = unsafe { cstr_to_str(request_json) };
+    let json = probe_trackers_json(req);
+    CString::new(json).expect("json without nul").into_raw()
 }
 
 #[unsafe(no_mangle)]
@@ -414,6 +513,20 @@ pub extern "system" fn Java_top_phj233_magplay_engine_NativeRqbit_nativePort(
     _class: JClass,
 ) -> jint {
     magplay_engine_port() as jint
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_top_phj233_magplay_engine_NativeRqbit_nativeProbeTrackers(
+    mut env: JNIEnv,
+    _class: JClass,
+    request_json: JString,
+) -> jstring {
+    let req: String = env
+        .get_string(&request_json)
+        .map(|s| s.into())
+        .unwrap_or_default();
+    let json = probe_trackers_json(&req);
+    env.new_string(json).expect("jni string").into_raw()
 }
 
 #[unsafe(no_mangle)]

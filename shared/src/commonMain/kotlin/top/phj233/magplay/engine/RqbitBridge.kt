@@ -16,6 +16,9 @@ expect object RqbitBridge {
     /** 返回当前监听端口，未启动时返回 0。 */
     fun port(): Int
 
+    /** 非破坏性并发探测各 Tracker 的真实可用状态与返回节点数，返回 JSON 结果。 */
+    fun probeTrackers(requestJson: String): String
+
     /** 触发指定种子的手动 Tracker 重新汇报，返回 JSON 结果。 */
     fun reannounce(requestJson: String): String
 }

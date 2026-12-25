@@ -23,16 +23,37 @@ data class EnginePerformanceConfig(
     val downloadLimitKBps: Int = 0,
     /** 全局上传限速（KB/s，0 = 不限速），支持运行时即时热生效 */
     val uploadLimitKBps: Int = 0,
+    /** 启用 DHT 分布式节点发现（含路由表持久化与多引导节点） */
+    val enableDht: Boolean = true,
+    /** 启用 LSD 局域网节点发现（BEP-14） */
+    val enableLsd: Boolean = true,
+    /** 启用 uTP 协议（BEP-29）出/入站连接 */
+    val enableUtp: Boolean = true,
+    /** 启用 UPnP 路由器自动端口映射，提升入站可连接性 */
+    val enableUpnp: Boolean = true,
+    /** 仅使用 IPv4（当 IPv6 网络质量差引发超时时可开启） */
+    val ipv4Only: Boolean = false,
+    /** 固定监听端口（0 = 自动随机，1024..65535 便于路由器手动映射） */
+    val listenPort: Int = 0,
+    /** 节点连接超时（秒，3..20，越小越快淘汰死节点） */
+    val connectTimeoutSec: Int = 10,
 ) {
     /**
-     * 判断需要重启引擎才能生效的结构性并发参数是否一致。
+     * 判断需要重启引擎才能生效的结构性并发与协议参数是否一致。
      */
     fun hasSameRuntimeTopology(other: EnginePerformanceConfig): Boolean =
         peerLimit == other.peerLimit &&
             maxRequestWindow == other.maxRequestWindow &&
             tokioWorkerThreads == other.tokioWorkerThreads &&
             blockingWorkerThreads == other.blockingWorkerThreads &&
-            concurrentInitLimit == other.concurrentInitLimit
+            concurrentInitLimit == other.concurrentInitLimit &&
+            enableDht == other.enableDht &&
+            enableLsd == other.enableLsd &&
+            enableUtp == other.enableUtp &&
+            enableUpnp == other.enableUpnp &&
+            ipv4Only == other.ipv4Only &&
+            listenPort == other.listenPort &&
+            connectTimeoutSec == other.connectTimeoutSec
 
     companion object {
         val presetNames: List<String> = listOf("均衡（默认）", "极速下载", "边播低延迟", "省电轻量", "自定义")
@@ -47,6 +68,11 @@ data class EnginePerformanceConfig(
                     tokioWorkerThreads = 0,
                     blockingWorkerThreads = 16,
                     concurrentInitLimit = 8,
+                    enableDht = true,
+                    enableLsd = true,
+                    enableUtp = true,
+                    enableUpnp = true,
+                    connectTimeoutSec = 6,
                 )
                 2 -> current.copy(
                     presetIndex = 2,
@@ -55,6 +81,11 @@ data class EnginePerformanceConfig(
                     tokioWorkerThreads = 0,
                     blockingWorkerThreads = 8,
                     concurrentInitLimit = 3,
+                    enableDht = true,
+                    enableLsd = true,
+                    enableUtp = true,
+                    enableUpnp = true,
+                    connectTimeoutSec = 6,
                 )
                 3 -> current.copy(
                     presetIndex = 3,
@@ -63,6 +94,11 @@ data class EnginePerformanceConfig(
                     tokioWorkerThreads = 2,
                     blockingWorkerThreads = 4,
                     concurrentInitLimit = 2,
+                    enableDht = true,
+                    enableLsd = false,
+                    enableUtp = true,
+                    enableUpnp = false,
+                    connectTimeoutSec = 10,
                 )
                 else -> current.copy(
                     presetIndex = 0,
@@ -71,6 +107,13 @@ data class EnginePerformanceConfig(
                     tokioWorkerThreads = 0,
                     blockingWorkerThreads = 0,
                     concurrentInitLimit = 3,
+                    enableDht = true,
+                    enableLsd = true,
+                    enableUtp = true,
+                    enableUpnp = true,
+                    ipv4Only = false,
+                    listenPort = 0,
+                    connectTimeoutSec = 10,
                 )
             }
     }

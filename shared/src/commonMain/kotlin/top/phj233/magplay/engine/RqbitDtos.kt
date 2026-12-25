@@ -19,6 +19,13 @@ internal data class NativeEngineConfig(
     @SerialName("concurrent_init_limit") val concurrentInitLimit: Int? = null,
     @SerialName("download_bps") val downloadBps: Long? = null,
     @SerialName("upload_bps") val uploadBps: Long? = null,
+    @SerialName("enable_dht") val enableDht: Boolean? = null,
+    @SerialName("enable_lsd") val enableLsd: Boolean? = null,
+    @SerialName("enable_utp") val enableUtp: Boolean? = null,
+    @SerialName("enable_upnp") val enableUpnp: Boolean? = null,
+    @SerialName("ipv4_only") val ipv4Only: Boolean? = null,
+    @SerialName("listen_port") val listenPort: Int? = null,
+    @SerialName("connect_timeout_sec") val connectTimeoutSec: Int? = null,
 )
 
 @Serializable
@@ -34,12 +41,21 @@ internal data class NativeReannounceRequest(
 )
 
 @Serializable
+internal data class NativeTrackerAnnounceDetail(
+    val url: String = "",
+    val ok: Boolean = false,
+    val peers: Int = 0,
+    val error: String? = null,
+)
+
+@Serializable
 internal data class NativeReannounceResponse(
     @SerialName("info_hash") val infoHash: String = "",
     @SerialName("peers_found") val peersFound: Int = 0,
     @SerialName("trackers_checked") val trackersChecked: Int = 0,
     @SerialName("trackers_succeeded") val trackersSucceeded: Int = 0,
     val message: String = "",
+    val details: List<NativeTrackerAnnounceDetail> = emptyList(),
     val ok: Boolean = true,
     val error: String? = null,
 )
