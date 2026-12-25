@@ -12,7 +12,7 @@ use jni::JNIEnv;
 use jni::objects::{JClass, JString};
 use jni::sys::{jint, jstring};
 use librqbit::http_api::{HttpApi, HttpApiOptions};
-use librqbit::{Session, SessionOptions};
+use librqbit::{DhtSessionConfig, Session, SessionOptions};
 use librqbit_dualstack_sockets::TcpListener;
 use tokio::runtime::Runtime;
 use tokio::sync::Mutex;
@@ -60,7 +60,14 @@ pub async fn start_engine(download_dir: String, trackers: Vec<String>) -> Result
         .with_context(|| format!("failed to create download dir: {download_dir}"))?;
 
     let mut session_opts = SessionOptions::default();
+    // Android/iOS 无可写 $HOME，必须关闭 DHT 磁盘持久化与 LSD 多播以免会话初始化失败
     session_opts.persistence = None;
+    session_opts.dht = Some(DhtSessionConfig {
+        persistence: None,
+        port: None,
+        ..Default::default()
+    });
+    session_opts.disable_local_service_discovery = true;
     session_opts.trackers = normalize_trackers(&trackers)
         .into_iter()
         .filter_map(|s| url::Url::parse(&s).ok())
@@ -146,7 +153,7 @@ fn start_engine_json(download_dir: &str, trackers_json: &str) -> EngineStartResu
         Err(err) => EngineStartResult {
             ok: false,
             port: 0,
-            error: Some(err.to_string()),
+            error: Some(format!("{err:#}")),
         },
     }
 }
@@ -164,7 +171,7 @@ fn reannounce_json(request_json: &str) -> String {
         Ok(json) => json,
         Err(err) => serde_json::json!({
             "ok": false,
-            "error": err.to_string()
+            "error": format!("{err:#}")
         })
         .to_string(),
     }
