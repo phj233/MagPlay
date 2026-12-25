@@ -121,7 +121,7 @@ jobs:
           ENCODED_KEYSTORE: ${{ secrets.KEYSTORE }}
         run: |
           if [ -n "$ENCODED_KEYSTORE" ]; then
-            echo "$ENCODED_KEYSTORE" | base64 -d > androidApp/release.keystore
+            printf '%s' "$ENCODED_KEYSTORE" | tr -d '[:space:]' | base64 -d > androidApp/release.keystore
           fi
 
       - name: 授予 gradlew 执行权限
@@ -194,17 +194,6 @@ jobs:
             ./gradlew :composeApp:packageDmg
           else
             ./gradlew.bat :composeApp:packageMsi
-          fi
-
-      - name: 统一 macOS 安装包文件名与发布标签一致
-        if: startsWith(github.ref, 'refs/tags/v') && runner.os == 'macOS'
-        shell: bash
-        run: |
-          version="${GITHUB_REF_NAME#v}"
-          src="composeApp/build/compose/binaries/main/dmg/MagPlay-1.0.0.dmg"
-          dst="composeApp/build/compose/binaries/main/dmg/MagPlay-${version}.dmg"
-          if [ -f "$src" ] && [ "$src" != "$dst" ]; then
-            mv "$src" "$dst"
           fi
 
       - name: 输出 Windows jpackage 失败日志
@@ -295,12 +284,44 @@ jobs:
         with:
           path: release-artifacts
 
+      - name: 统一分发产物命名为 MagPlay-v{version}
+        run: |
+          mkdir -p release-dist
+          PREFIX="MagPlay-${GITHUB_REF_NAME}"
+
+          # Android 各架构 APK
+          find release-artifacts/magplay-android-apk -name '*.apk' -type f | while read -r f; do
+            base="$(basename "$f")"
+            abi="$(echo "$base" | sed -E 's/^androidApp-([^.]+)-(release|debug)\.apk$/\1/')"
+            if [ "$abi" = "$base" ]; then
+              cp "$f" "release-dist/${PREFIX}-${base}"
+            else
+              cp "$f" "release-dist/${PREFIX}-android-${abi}.apk"
+            fi
+          done
+
+          # Windows MSI
+          win_msi="$(find release-artifacts/magplay-desktop-Windows -name '*.msi' -type f | head -n 1 || true)"
+          if [ -n "$win_msi" ]; then
+            cp "$win_msi" "release-dist/${PREFIX}-windows-x64.msi"
+          fi
+
+          # Linux DEB
+          linux_deb="$(find release-artifacts/magplay-desktop-Linux -name '*.deb' -type f | head -n 1 || true)"
+          if [ -n "$linux_deb" ]; then
+            cp "$linux_deb" "release-dist/${PREFIX}-linux-x64.deb"
+          fi
+
+          # macOS DMG
+          mac_dmg="$(find release-artifacts/magplay-desktop-macOS -name '*.dmg' -type f | head -n 1 || true)"
+          if [ -n "$mac_dmg" ]; then
+            cp "$mac_dmg" "release-dist/${PREFIX}-macos-arm64.dmg"
+          fi
+
+          ls -lh release-dist
+
       - name: 创建 Release 并挂载产物
         uses: softprops/action-gh-release@v2
         with:
           generate_release_notes: true
-          files: |
-            release-artifacts/magplay-android-apk/**/*.apk
-            release-artifacts/magplay-desktop-*/**/*.msi
-            release-artifacts/magplay-desktop-*/**/*.deb
-            release-artifacts/magplay-desktop-*/**/*.dmg
+          files: release-dist/*
