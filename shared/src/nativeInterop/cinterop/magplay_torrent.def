@@ -1,0 +1,4 @@
+headers = magplay_torrent.h
+headerFilter = magplay_torrent.h
+package = top.phj233.magplay.native.rqbit
+staticLibraries = libmagplay_torrent.a

@@ -1,0 +1,24 @@
+package top.phj233.magplay.model
+
+import kotlinx.serialization.Serializable
+
+@Serializable
+data class TrackerEntry(
+    val url: String,
+    val enabled: Boolean = true,
+    val isBuiltIn: Boolean = false,
+)
+
+object DefaultTrackers {
+    const val BEST_TRACKERS_URL =
+        "https://cdn.jsdmirror.com/gh/XIU2/TrackersListCollection/best.txt"
+
+    val builtIn: List<String> = listOf(
+        "udp://tracker.opentrackr.org:1337/announce",
+        "udp://open.tracker.cl:1337/announce",
+        "udp://tracker.openbittorrent.com:6969/announce",
+        "http://tracker.openbittorrent.com:80/announce",
+        "udp://tracker.torrent.eu.org:451/announce",
+        "udp://open.stealth.si:80/announce",
+    )
+}

@@ -1,0 +1,41 @@
+package top.phj233.magplay.engine
+
+import top.phj233.magplay.model.DownloadTask
+import top.phj233.magplay.model.MagnetInfo
+import top.phj233.magplay.model.ReannounceReport
+
+/**
+ * 跨平台磁力引擎抽象，统一封装元数据解析、下载管理、边下边播与手动汇报 Tracker。
+ */
+interface TorrentEngine {
+    val streamBaseUrl: String?
+
+    suspend fun ensureStarted(downloadDir: String, trackers: List<String>): Result<Int>
+    suspend fun stop()
+
+    suspend fun parseMagnet(magnetLink: String, extraTrackers: List<String>): Result<MagnetInfo>
+    suspend fun startStream(
+        magnetLink: String,
+        fileIndex: Int,
+        extraTrackers: List<String>,
+    ): Result<Pair<DownloadTask, String>>
+
+    suspend fun startDownload(
+        magnetLink: String,
+        fileIndices: List<Int>,
+        extraTrackers: List<String>,
+    ): Result<DownloadTask>
+
+    suspend fun listTasks(): Result<List<DownloadTask>>
+    suspend fun getTask(idOrHash: String): Result<DownloadTask>
+    suspend fun pauseTask(idOrHash: String): Result<Unit>
+    suspend fun resumeTask(idOrHash: String): Result<Unit>
+    suspend fun deleteTask(idOrHash: String, deleteFiles: Boolean): Result<Unit>
+
+    /**
+     * 向指定或全局 Tracker 手动重新汇报，返回汇报统计结果。
+     */
+    suspend fun reannounce(infoHash: String, trackers: List<String>): Result<ReannounceReport>
+
+    fun streamUrlFor(idOrHash: String, fileIndex: Int): String
+}

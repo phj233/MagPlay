@@ -1,0 +1,43 @@
+[package]
+name = "magplay-torrent"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+
+[lib]
+name = "magplay_torrent"
+crate-type = ["cdylib", "staticlib", "rlib"]
+
+[dependencies]
+anyhow = "1.0"
+axum = "0.8"
+jni = "0.21"
+librqbit = { version = "9.1.0", default-features = false, features = ["rust-tls", "http-api", "tracing-subscriber-utils"] }
+librqbit-dualstack-sockets = "0.7"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+tokio = { version = "1.45", features = ["rt-multi-thread", "net", "sync", "time"] }
+url = "2.5"
+
+# 调试构建只保留行号表以加速链接并减小产物；依赖库使用 -O2 保持运行时流式吞吐
+[profile.dev]
+debug = "line-tables-only"
+incremental = true
+
+[profile.dev.package."*"]
+opt-level = 2
+debug = false
+
+# 发布构建采用 thin LTO + 多 codegen 单元，兼顾体积、性能与编译速度
+[profile.release]
+opt-level = 2
+lto = "thin"
+codegen-units = 16
+strip = "symbols"
+debug = false
+
+# 本地快速验证用 profile（关闭 LTO 并启用增量编译）
+[profile.quick-release]
+inherits = "release"
+lto = false
+incremental = true

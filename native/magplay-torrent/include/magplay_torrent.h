@@ -1,0 +1,20 @@
+#ifndef MAGPLAY_TORRENT_H
+#define MAGPLAY_TORRENT_H
+
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+char* magplay_engine_start(const char* download_dir, const char* trackers_json);
+void magplay_engine_stop(void);
+uint16_t magplay_engine_port(void);
+char* magplay_reannounce(const char* request_json);
+void magplay_free_string(char* ptr);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif // MAGPLAY_TORRENT_H

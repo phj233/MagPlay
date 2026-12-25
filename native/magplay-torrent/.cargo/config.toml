@@ -1,0 +1,18 @@
+# Rust 编译速度优化配置
+[build]
+# 充分利用多核并行编译
+jobs = 16
+pipelining = true
+
+[target.aarch64-linux-android]
+# NDK clang 默认使用 lld，这里显式声明以免回退
+rustflags = ["-C", "link-arg=-fuse-ld=lld"]
+
+[target.armv7-linux-androideabi]
+rustflags = ["-C", "link-arg=-fuse-ld=lld"]
+
+[target.x86_64-linux-android]
+rustflags = ["-C", "link-arg=-fuse-ld=lld"]
+
+[target.i686-linux-android]
+rustflags = ["-C", "link-arg=-fuse-ld=lld"]
