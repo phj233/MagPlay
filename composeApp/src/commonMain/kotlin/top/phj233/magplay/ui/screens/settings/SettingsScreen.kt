@@ -28,6 +28,7 @@ import top.phj233.magplay.ui.components.PrimaryGlassButton
 import top.phj233.magplay.ui.components.SecondaryGlassButton
 import top.phj233.magplay.ui.components.TranslucentGlassInput
 import top.phj233.magplay.ui.platform.rememberFolderPicker
+import top.phj233.magplay.ui.platform.rememberStoragePermissionController
 import top.phj233.magplay.ui.theme.GlassConfigPresets
 import top.phj233.magplay.ui.theme.LocalGlassConfig
 import top.phj233.magplay.ui.theme.MagPlayPalette
@@ -72,6 +73,7 @@ fun SettingsScreen(
         downloadDirState.setTextAndPlaceCursorAtEnd(selected)
         onDownloadDirChange(selected)
     }
+    val (storagePermission, requestStoragePermission) = rememberStoragePermissionController()
     LaunchedEffect(settings.downloadDirectory) {
         if (downloadDirState.text.toString() != settings.downloadDirectory) {
             downloadDirState.setTextAndPlaceCursorAtEnd(settings.downloadDirectory)
@@ -195,6 +197,24 @@ fun SettingsScreen(
                                 modifier = Modifier.weight(1f),
                             )
                         }
+                    }
+                }
+                if (storagePermission.needsRequest) {
+                    GlassGroup(isDark = isDark) {
+                        ArrowPreference(
+                            title = storagePermission.title,
+                            summary = storagePermission.summary,
+                            startAction = {
+                                PreferenceIcon(
+                                    icon = MiuixIcons.Symbol.Folder.toImageVector(),
+                                    tint = MagPlayPalette.warning(isDark),
+                                )
+                            },
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                requestStoragePermission()
+                            },
+                        )
                     }
                 }
             }

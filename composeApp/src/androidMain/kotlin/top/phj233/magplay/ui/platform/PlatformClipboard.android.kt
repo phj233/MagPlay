@@ -13,7 +13,13 @@ actual fun rememberClipboardReader(): () -> String {
     return remember(context) {
         {
             val manager = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-            manager?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString()?.trim().orEmpty()
+            manager?.primaryClip
+                ?.takeIf { it.itemCount > 0 }
+                ?.getItemAt(0)
+                ?.coerceToText(context)
+                ?.toString()
+                ?.trim()
+                .orEmpty()
         }
     }
 }

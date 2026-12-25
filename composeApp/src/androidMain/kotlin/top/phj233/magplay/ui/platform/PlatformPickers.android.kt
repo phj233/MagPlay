@@ -1,5 +1,6 @@
 package top.phj233.magplay.ui.platform
 
+import android.content.Intent
 import android.net.Uri
 import android.os.Environment
 import android.provider.DocumentsContract
@@ -11,12 +12,23 @@ import java.io.File
 
 @Composable
 actual fun rememberFolderPicker(onFolderSelected: (String) -> Unit): () -> Unit {
+    val context = LocalContext.current
     val launcher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocumentTree(),
     ) { uri: Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult
+        // 尽量持久化目录授权；librqbit 直接走 POSIX 路径时仍需所有文件访问权限
+        try {
+            val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            context.contentResolver.takePersistableUriPermission(uri, flags)
+        } catch (_: Exception) {
+            // 部分文档提供方不支持持久化授权标志，忽略即可
+        }
         val resolved = resolveTreeUriToPath(uri)
         if (resolved != null) {
+            if (!Environment.isExternalStorageManager()) {
+                openAllFilesAccessSettings(context)
+            }
             val target = ensureMagPlaySubfolder(resolved)
             onFolderSelected(target.absolutePath)
         }
