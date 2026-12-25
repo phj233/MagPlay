@@ -1,0 +1,30 @@
+# GitHub 自动生成 Release Notes 分类规则（供未手写 CHANGELOG 的标签兜底使用）
+changelog:
+  exclude:
+    labels:
+      - ignore-for-release
+    authors:
+      - dependabot[bot]
+  categories:
+    - title: "✨ 新特性"
+      labels:
+        - feature
+        - enhancement
+    - title: "🐛 问题修复"
+      labels:
+        - bug
+        - fix
+    - title: "🎨 界面与体验"
+      labels:
+        - ui
+        - ux
+    - title: "🔧 构建与工程化"
+      labels:
+        - ci
+        - build
+    - title: "📝 文档与协议"
+      labels:
+        - documentation
+    - title: "📦 其他变更"
+      labels:
+        - "*"

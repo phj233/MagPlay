@@ -7,17 +7,60 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import top.phj233.magplay.ui.components.GlassGroup
+import top.phj233.magplay.ui.components.GlassInsetDivider
 import top.phj233.magplay.ui.components.GlassKeyValueRow
 import top.phj233.magplay.ui.components.GlassSectionHeader
 import top.phj233.magplay.ui.theme.MagPlayPalette
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
+private const val REPO_URL = "https://github.com/phj233/MagPlay"
+private const val ISSUES_URL = "https://github.com/phj233/MagPlay/issues"
+private const val LICENSE_URL = "https://github.com/phj233/MagPlay/blob/main/LICENSE"
+
+private data class OpenSourceLibrary(
+    val name: String,
+    val description: String,
+    val url: String,
+)
+
+private val openSourceLibraries = listOf(
+    OpenSourceLibrary(
+        name = "librqbit 9.1.0",
+        description = "Rust BitTorrent 与 HTTP Range 流媒体引擎",
+        url = "https://github.com/ikatson/rqbit",
+    ),
+    OpenSourceLibrary(
+        name = "Miuix 0.9.5-rc06",
+        description = "Compose Multiplatform Liquid Glass 组件库",
+        url = "https://github.com/compose-miuix-ui/miuix",
+    ),
+    OpenSourceLibrary(
+        name = "Compose Multiplatform 1.13.0",
+        description = "跨平台声明式 UI 框架（Kotlin 2.5.0）",
+        url = "https://github.com/JetBrains/compose-multiplatform",
+    ),
+    OpenSourceLibrary(
+        name = "Ktor 3.6.3 / Koin 4.2.2",
+        description = "跨平台 HTTP 客户端与轻量依赖注入",
+        url = "https://github.com/ktorio/ktor",
+    ),
+    OpenSourceLibrary(
+        name = "AndroidX Media3 1.11.2",
+        description = "Android 端 ExoPlayer 视频播放内核",
+        url = "https://github.com/androidx/media",
+    ),
+)
+
 /**
- * 二级页面：引擎状态与应用信息（只展示真实运行时状态）。
+ * 二级页面：应用信息、作者与仓库、引擎运行状态及核心开源依赖列表。
  */
 @Composable
 fun AboutEngineScreen(
@@ -26,6 +69,17 @@ fun AboutEngineScreen(
     downloadDirectory: String,
     contentPadding: PaddingValues,
 ) {
+    val uriHandler = LocalUriHandler.current
+    val haptic = LocalHapticFeedback.current
+    val openLink: (String) -> Unit = { url ->
+        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+        try {
+            uriHandler.openUri(url)
+        } catch (_: Exception) {
+            // 系统无可用浏览器或 URI 处理器时静默忽略，避免崩溃
+        }
+    }
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
@@ -43,16 +97,46 @@ fun AboutEngineScreen(
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
-                        text = "MagPlay",
+                        text = "MagPlay v0.2.0",
                         style = MiuixTheme.textStyles.title2.copy(fontWeight = FontWeight.Bold),
                         color = MiuixTheme.colorScheme.onBackground,
                     )
                     Text(
-                        text = "Kotlin Multiplatform · Compose Multiplatform · Miuix Glass",
+                        text = "跨平台磁力解析与边下边播客户端（Android / Desktop / iOS）",
                         style = MiuixTheme.textStyles.footnote1,
                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     )
                 }
+            }
+        }
+
+        item { GlassSectionHeader(title = "作者与项目") }
+
+        item {
+            GlassGroup(isDark = isDark) {
+                ArrowPreference(
+                    title = "GitHub 仓库",
+                    summary = "phj233/MagPlay",
+                    onClick = { openLink(REPO_URL) },
+                )
+                GlassInsetDivider(isDark)
+                ArrowPreference(
+                    title = "作者",
+                    summary = "phj233",
+                    onClick = { openLink("https://github.com/phj233") },
+                )
+                GlassInsetDivider(isDark)
+                ArrowPreference(
+                    title = "问题反馈",
+                    summary = "提交 Bug 或功能建议 (Issues)",
+                    onClick = { openLink(ISSUES_URL) },
+                )
+                GlassInsetDivider(isDark)
+                ArrowPreference(
+                    title = "开源协议",
+                    summary = "MITNC-1.1（MIT + No Capture）",
+                    onClick = { openLink(LICENSE_URL) },
+                )
             }
         }
 
@@ -76,12 +160,29 @@ fun AboutEngineScreen(
                         },
                     )
                     GlassKeyValueRow("流媒体协议", "HTTP Range (206 Partial Content)")
-                    GlassKeyValueRow("DHT 持久化", "已关闭（适配移动沙箱）")
+                    GlassKeyValueRow("DHT 持久化", "已启用（.magplay_session/dht.json）")
                 }
             }
         }
 
-        item { GlassSectionHeader(title = "默认下载目录") }
+        item { GlassSectionHeader(title = "开源依赖与致谢") }
+
+        item {
+            GlassGroup(isDark = isDark) {
+                openSourceLibraries.forEachIndexed { idx, lib ->
+                    ArrowPreference(
+                        title = lib.name,
+                        summary = lib.description,
+                        onClick = { openLink(lib.url) },
+                    )
+                    if (idx < openSourceLibraries.lastIndex) {
+                        GlassInsetDivider(isDark)
+                    }
+                }
+            }
+        }
+
+        item { GlassSectionHeader(title = "当前下载目录") }
 
         item {
             GlassGroup(
