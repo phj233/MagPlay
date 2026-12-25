@@ -3,6 +3,7 @@ package top.phj233.magplay.util
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class CoreUtilsTest {
@@ -26,6 +27,16 @@ class CoreUtilsTest {
     fun rejectInvalidMagnet() {
         assertTrue(MagnetUriParser.parse("https://example.com").isFailure)
         assertTrue(MagnetUriParser.parse("magnet:?dn=NoHash").isFailure)
+    }
+
+    @Test
+    fun extractMagnetFromSharedText() {
+        val mixed = "【测试标题】\nmagnet:?xt=urn:btih:89153ab34f9da3802e29764a3c6d523153941472&dn=demo\n来自浏览器"
+        assertEquals(
+            "magnet:?xt=urn:btih:89153ab34f9da3802e29764a3c6d523153941472&dn=demo",
+            MagnetUriParser.extractFirstMagnetLink(mixed),
+        )
+        assertNull(MagnetUriParser.extractFirstMagnetLink("普通网页文本 https://example.com"))
     }
 
     @Test

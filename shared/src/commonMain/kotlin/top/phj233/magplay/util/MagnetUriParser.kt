@@ -15,6 +15,19 @@ object MagnetUriParser {
     fun isMagnetLink(input: String): Boolean =
         input.trim().startsWith(MAGNET_PREFIX, ignoreCase = true)
 
+    /**
+     * 从可能包含标题、换行等文字的分享文本中提取首个 magnet: 链接。
+     */
+    fun extractFirstMagnetLink(input: String?): String? {
+        if (input.isNullOrBlank()) return null
+        val start = input.indexOf(MAGNET_PREFIX, ignoreCase = true)
+        if (start < 0) return null
+        val end = input.indexOfAny(charArrayOf(' ', '\t', '\n', '\r', '"', '\'', '<', '>'), startIndex = start)
+        return (if (end >= 0) input.substring(start, end) else input.substring(start))
+            .trim()
+            .takeIf { it.length > MAGNET_PREFIX.length }
+    }
+
     fun parse(input: String): Result<ParsedMagnetUri> {
         val raw = input.trim()
         if (!isMagnetLink(raw)) {

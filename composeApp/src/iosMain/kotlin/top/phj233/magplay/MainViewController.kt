@@ -3,6 +3,7 @@ package top.phj233.magplay
 import androidx.compose.ui.window.ComposeUIViewController
 import org.koin.core.context.startKoin
 import top.phj233.magplay.di.appModules
+import top.phj233.magplay.ui.platform.DeepLinkBridge
 
 /**
  * 供 iOS SwiftUI 宿主调用的 Compose Multiplatform 入口。
@@ -15,4 +16,11 @@ fun MainViewController() = ComposeUIViewController(
     },
 ) {
     MagPlayApp()
+}
+
+/**
+ * 接收 iOS `.onOpenURL` 传入的 magnet: 外部链接。
+ */
+fun handleIncomingUrl(url: String) {
+    DeepLinkBridge.submit(url)
 }
