@@ -128,7 +128,7 @@ fun SettingsScreen(
                     GlassInsetDivider(isDark)
                     ArrowPreference(
                         title = "Glass 外观与实时预览",
-                        summary = "${GlassConfigPresets.presetNames.getOrElse(glassConfig.presetIndex) { "纯透水晶" }} · 模糊 ${glassConfig.blurRadiusDp.toInt()}dp",
+                        summary = "${GlassConfigPresets.presetNames[GlassConfigPresets.normalizePresetIndex(glassConfig.presetIndex)]} · 模糊 ${glassConfig.blurRadiusDp.toInt()}dp",
                         startAction = {
                             PreferenceIcon(
                                 icon = MiuixIcons.Symbol.Glasses.toImageVector(),

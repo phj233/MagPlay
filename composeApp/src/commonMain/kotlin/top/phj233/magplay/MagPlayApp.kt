@@ -6,8 +6,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -25,7 +23,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 import androidx.navigationevent.NavigationEventInfo
@@ -61,7 +58,7 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassIconButton
-import top.yukonga.miuix.kmp.glass.GlassNavigationBar
+import top.phj233.magplay.ui.components.nav.LiquidLensNavigationBar
 import top.yukonga.miuix.kmp.glass.GlassNavigationItem
 import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.icon.MiuixIcons
@@ -241,7 +238,7 @@ fun MagPlayApp() {
                     }
                 },
                 bottomBar = {
-                    GlassNavigationBar(
+                    LiquidLensNavigationBar(
                         items = navItems,
                         selectedIndex = selectedTab,
                         onSelect = { idx ->
@@ -251,6 +248,7 @@ fun MagPlayApp() {
                             selectedTab = idx
                         },
                         backdrop = contentBackdrop,
+                        isDark = isDark,
                         visible = isRoot,
                         style = barStyle,
                         material = if (glassConfig.tintAlpha <= 0.01f && glassConfig.blurRadiusDp <= 0.5f) {
@@ -260,17 +258,17 @@ fun MagPlayApp() {
                         },
                         stroke = barStroke,
                         alpha = glassConfig.surfaceAlpha,
+                        height = glassConfig.navHeightDp.coerceIn(48f, 72f).dp,
+                        lensScale = glassConfig.navLensScale,
+                        lensIor = glassConfig.navLensIor,
                         indicatorColor = GlassConfigPresets.resolveIndicatorColor(isDark),
                         indicatorPressedColor = GlassConfigPresets.resolveIndicatorPressedColor(isDark),
-                        modifier = Modifier
-                            .padding(horizontal = 20.dp, vertical = 10.dp)
-                            .pointerInput(Unit) {
-                                // 不消费事件，保留 GlassNavigationBar 原生拖拽伸缩手势同时提供按压震动
-                                awaitEachGesture {
-                                    awaitFirstDown(requireUnconsumed = false)
-                                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
-                                }
-                            },
+                        modifier = Modifier.padding(
+                            start = glassConfig.navHorizontalMarginDp.coerceIn(8f, 36f).dp,
+                            end = glassConfig.navHorizontalMarginDp.coerceIn(8f, 36f).dp,
+                            top = 10.dp,
+                            bottom = glassConfig.navBottomMarginDp.coerceIn(0f, 28f).dp,
+                        ),
                     )
                 },
             ) { scaffoldPadding ->
@@ -451,6 +449,7 @@ fun MagPlayApp() {
                                             contentPadding = scaffoldPadding,
                                             onToggleFullscreen = { isPlayerFullscreen = !isPlayerFullscreen },
                                             onRefreshStats = magnetVm::refreshActiveStream,
+                                            onSaveProgress = magnetVm::savePlaybackProgress,
                                             onReannounce = magnetVm::reannounce,
                                             onSelectVideo = { video ->
                                                 val task = stream.task ?: return@VideoPlayerScreen

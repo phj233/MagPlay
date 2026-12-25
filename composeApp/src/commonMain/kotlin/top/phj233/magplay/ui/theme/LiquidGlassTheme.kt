@@ -33,8 +33,45 @@ import top.yukonga.miuix.kmp.theme.ThemeController
 val LocalGlassConfig = compositionLocalOf { GlassConfig() }
 
 object GlassConfigPresets {
-    val presetNames = listOf("纯透水晶", "超薄透明", "弹层玻璃", "对话框磨砂", "顶栏遮罩")
+    // 仅保留视觉差异明显的 3 组预设：官方 dialogGlass 与 popupViewGlass 完全重复，actionBarMask 为顶栏底层遮罩
+    val presetNames = listOf("纯透水晶", "超薄玻璃", "柔雾磨砂")
     val strokeNames = listOf("无", "细", "中", "粗")
+
+    fun normalizePresetIndex(index: Int): Int = when (index) {
+        1 -> 1
+        2, 3 -> 2 // 旧版「对话框磨砂」与「弹层玻璃」参数一致，统一映射到柔雾磨砂
+        else -> 0 // 旧版「顶栏遮罩」及其他越界值回退到推荐的纯透水晶
+    }
+
+    fun applyPreset(index: Int, current: GlassConfig): GlassConfig = when (normalizePresetIndex(index)) {
+        1 -> current.copy(
+            presetIndex = 1,
+            blurRadiusDp = 20f,
+            tintAlpha = 0.55f,
+            surfaceAlpha = 0.96f,
+            strokeIndex = 2,
+            navLensScale = 1.16f,
+            navLensIor = 1.42f,
+        )
+        2 -> current.copy(
+            presetIndex = 2,
+            blurRadiusDp = 36f,
+            tintAlpha = 0.85f,
+            surfaceAlpha = 1f,
+            strokeIndex = 1,
+            navLensScale = 1.14f,
+            navLensIor = 1.32f,
+        )
+        else -> current.copy(
+            presetIndex = 0,
+            blurRadiusDp = 4f,
+            tintAlpha = 0.14f,
+            surfaceAlpha = 1f,
+            strokeIndex = 2,
+            navLensScale = 1.18f,
+            navLensIor = 1.48f,
+        )
+    }
 
     /**
      * 基于官方 GlassMaterials 预设叠加用户自定义的模糊半径与着色层透明度，不重复造材质轮子。
@@ -50,7 +87,7 @@ object GlassConfigPresets {
             )
         }
 
-        val base = when (config.presetIndex) {
+        val base = when (normalizePresetIndex(config.presetIndex)) {
             0 -> if (isDark) {
                 GlassMaterial(
                     blurRadius = radius,
@@ -65,9 +102,7 @@ object GlassConfigPresets {
                 )
             }
             1 -> GlassMaterials.puredThinGlass(isDark)
-            2 -> GlassMaterials.popupViewGlass(isDark)
-            3 -> GlassMaterials.dialogGlass(isDark)
-            else -> GlassMaterials.actionBarMask(isDark)
+            else -> GlassMaterials.popupViewGlass(isDark)
         }
         return base.copy(
             blurRadius = radius,

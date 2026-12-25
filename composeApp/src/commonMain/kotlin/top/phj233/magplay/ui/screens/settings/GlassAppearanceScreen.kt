@@ -33,6 +33,7 @@ import kotlin.math.roundToInt
 import top.phj233.magplay.model.GlassConfig
 import top.phj233.magplay.ui.components.GlassGroup
 import top.phj233.magplay.ui.components.GlassSectionHeader
+import top.phj233.magplay.ui.components.nav.LiquidLensNavigationBar
 import top.phj233.magplay.ui.components.PreferenceIcon
 import top.phj233.magplay.ui.components.SecondaryGlassButton
 import top.phj233.magplay.ui.theme.GlassConfigPresets
@@ -45,7 +46,6 @@ import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
 import top.yukonga.miuix.kmp.glass.GlassIconButton
-import top.yukonga.miuix.kmp.glass.GlassNavigationBar
 import top.yukonga.miuix.kmp.glass.GlassNavigationItem
 import top.yukonga.miuix.kmp.glass.GlassSegmentedTabRow
 import top.yukonga.miuix.kmp.icon.MiuixIcons
@@ -189,8 +189,8 @@ fun GlassAppearanceScreen(
                     }
                 }
 
-                // 预览悬浮导航栏
-                GlassNavigationBar(
+                // 预览悬浮液态玻璃导航栏（长按或拖动可实时体验透明玻璃透镜胶囊）
+                LiquidLensNavigationBar(
                     items = previewNavItems,
                     selectedIndex = previewTab,
                     onSelect = { idx ->
@@ -200,6 +200,7 @@ fun GlassAppearanceScreen(
                         previewTab = idx
                     },
                     backdrop = previewBackdrop,
+                    isDark = isDark,
                     defaultWindowInsetsPadding = false,
                     style = previewStyle,
                     material = if (glassConfig.tintAlpha <= 0.01f && glassConfig.blurRadiusDp <= 0.5f) {
@@ -209,11 +210,18 @@ fun GlassAppearanceScreen(
                     },
                     stroke = previewStroke,
                     alpha = glassConfig.surfaceAlpha,
+                    height = glassConfig.navHeightDp.coerceIn(48f, 72f).dp,
+                    lensScale = glassConfig.navLensScale,
+                    lensIor = glassConfig.navLensIor,
                     indicatorColor = GlassConfigPresets.resolveIndicatorColor(isDark),
                     indicatorPressedColor = GlassConfigPresets.resolveIndicatorPressedColor(isDark),
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
-                        .padding(horizontal = 12.dp, vertical = 12.dp),
+                        .padding(
+                            start = glassConfig.navHorizontalMarginDp.coerceIn(8f, 36f).dp.coerceAtMost(28.dp),
+                            end = glassConfig.navHorizontalMarginDp.coerceIn(8f, 36f).dp.coerceAtMost(28.dp),
+                            bottom = glassConfig.navBottomMarginDp.coerceIn(0f, 28f).dp,
+                        ),
                 )
             }
         }
@@ -228,7 +236,7 @@ fun GlassAppearanceScreen(
                 GlassDropdownPreference(
                     title = "材质预设",
                     items = GlassConfigPresets.presetNames,
-                    selectedIndex = glassConfig.presetIndex,
+                    selectedIndex = GlassConfigPresets.normalizePresetIndex(glassConfig.presetIndex),
                     backdrop = pageBackdrop,
                     startAction = {
                         PreferenceIcon(
@@ -238,7 +246,7 @@ fun GlassAppearanceScreen(
                     },
                     onSelectedIndexChange = { idx ->
                         haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
-                        onUpdate { it.copy(presetIndex = idx) }
+                        onUpdate { GlassConfigPresets.applyPreset(idx, it) }
                     },
                 )
 
@@ -341,6 +349,15 @@ fun GlassAppearanceScreen(
                     )
                 }
             }
+        }
+
+        item {
+            GlassNavSettingsSection(
+                isDark = isDark,
+                glassConfig = glassConfig,
+                accent = accent,
+                onUpdate = onUpdate,
+            )
         }
 
         item {
