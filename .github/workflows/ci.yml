@@ -265,6 +265,14 @@ jobs:
           # 将最低系统版本纳入缓存键，避免复用旧版 Xcode 按 26.5 编译的 C 目标文件
           env-vars: IPHONEOS_DEPLOYMENT_TARGET
 
+      - name: 缓存 Kotlin/Native LLVM 工具链 (~/.konan)
+        uses: actions/cache@v4
+        with:
+          path: ~/.konan
+          key: konan-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('gradle/libs.versions.toml') }}
+          restore-keys: |
+            konan-${{ runner.os }}-${{ runner.arch }}-
+
       - name: 构建 iOS 静态库与 XCFramework
         working-directory: native/magplay-torrent
         run: |
