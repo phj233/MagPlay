@@ -66,6 +66,90 @@ actual object PlatformStorage {
         moved
     }
 
+    actual fun directoryExists(path: String): Boolean {
+        if (path.isBlank()) return false
+        return NSFileManager.defaultManager.fileExistsAtPath(path)
+    }
+
+    actual fun readFileText(path: String): String? {
+        if (path.isBlank()) return null
+        return NSString.stringWithContentsOfFile(
+            path = path,
+            encoding = NSUTF8StringEncoding,
+            error = null,
+        )
+    }
+
+    actual fun writeFileText(path: String, content: String) {
+        val parent = path.substringBeforeLast('/', missingDelimiterValue = "")
+        if (parent.isNotBlank()) {
+            NSFileManager.defaultManager.createDirectoryAtPath(
+                path = parent,
+                withIntermediateDirectories = true,
+                attributes = null,
+                error = null,
+            )
+        }
+        NSString.create(string = content).writeToFile(
+            path = path,
+            atomically = true,
+            encoding = NSUTF8StringEncoding,
+            error = null,
+        )
+    }
+
+    actual fun deleteTorrentFiles(
+        baseDirs: List<String>,
+        relativePaths: List<String>,
+        protectedRootDir: String,
+    ): Result<Int> {
+        val fm = NSFileManager.defaultManager
+        val cleanProtected = protectedRootDir.trimEnd('/')
+        var deleted = 0
+        val failed = mutableListOf<String>()
+        for (rawBase in baseDirs.distinct()) {
+            val base = rawBase.trimEnd('/')
+            if (base.isBlank() || !fm.fileExistsAtPath(base)) continue
+            val dirsToPrune = linkedSetOf<String>()
+            for (rawRel in relativePaths) {
+                val rel = rawRel.trimStart('/')
+                if (rel.isBlank() || rel.split('/').any { it == ".." }) continue
+                val target = "$base/$rel"
+                if (fm.fileExistsAtPath(target)) {
+                    if (fm.removeItemAtPath(target, error = null)) {
+                        deleted++
+                    } else if (fm.fileExistsAtPath(target)) {
+                        failed += rel.substringAfterLast('/')
+                    }
+                }
+                var parent = target.substringBeforeLast('/', missingDelimiterValue = "")
+                while (parent.length > base.length && parent.startsWith("$base/") && parent != cleanProtected) {
+                    if (parent.substringAfterLast('/').equals("MagPlay", ignoreCase = true)) break
+                    dirsToPrune += parent
+                    parent = parent.substringBeforeLast('/', missingDelimiterValue = "")
+                }
+            }
+            dirsToPrune.sortedByDescending { it.length }.forEach { dir ->
+                val contents = fm.contentsOfDirectoryAtPath(dir, error = null)
+                if (contents != null && contents.isEmpty()) {
+                    fm.removeItemAtPath(dir, error = null)
+                }
+            }
+            if (base != cleanProtected && !base.substringAfterLast('/').equals("MagPlay", ignoreCase = true)) {
+                val contents = fm.contentsOfDirectoryAtPath(base, error = null)
+                if (contents != null && contents.isEmpty()) {
+                    fm.removeItemAtPath(base, error = null)
+                }
+            }
+        }
+        return if (failed.isEmpty()) {
+            Result.success(deleted)
+        } else {
+            val sample = failed.distinct().take(2).joinToString("、")
+            Result.failure(IllegalStateException("仍有 ${failed.size} 个文件未能删除（$sample）"))
+        }
+    }
+
     actual fun readText(fileName: String): String? {
         val path = "${appDataDir()}/$fileName"
         return NSString.stringWithContentsOfFile(

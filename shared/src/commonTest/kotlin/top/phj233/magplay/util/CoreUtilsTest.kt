@@ -69,4 +69,58 @@ class CoreUtilsTest {
             trackers,
         )
     }
+
+    @Test
+    fun parseIpAndConvertFlag() {
+        assertEquals("8.8.8.8", IpGeoUtils.extractHostIp("8.8.8.8:6881"))
+        assertEquals("2001:db8::1", IpGeoUtils.extractHostIp("[2001:db8::1]:51413"))
+        assertTrue(IpGeoUtils.isLocalOrPrivateIp("192.168.1.10"))
+        assertTrue(IpGeoUtils.isLocalOrPrivateIp("127.0.0.1"))
+        assertFalse(IpGeoUtils.isLocalOrPrivateIp("8.8.8.8"))
+        assertEquals("🇨🇳", IpGeoUtils.countryCodeToFlag("cn"))
+        assertEquals("🇺🇸", IpGeoUtils.countryCodeToFlag("US"))
+        assertEquals("", IpGeoUtils.countryCodeToFlag("INVALID"))
+    }
+
+    @Test
+    fun rewriteSessionPathsAndBuildCandidates() {
+        val raw = """
+            {
+              "torrents": {
+                "0": {
+                  "info_hash": "0123456789abcdef0123456789abcdef01234567",
+                  "trackers": [],
+                  "output_folder": "/storage/emulated/0/Android/data/top.phj233.magplay/files/Download/MagPlay/ShowA",
+                  "only_files": [0],
+                  "is_paused": false
+                }
+              }
+            }
+        """.trimIndent()
+        val rewritten = SessionPathUtils.rewriteSessionJsonOutputFolders(
+            sessionJson = raw,
+            newDownloadDir = "/storage/emulated/0/Download/MagPlay",
+            oldDownloadDir = "/storage/emulated/0/Android/data/top.phj233.magplay/files/Download/MagPlay",
+        )
+        assertTrue(rewritten != null)
+        assertTrue(rewritten.contains("/storage/emulated/0/Download/MagPlay/ShowA"))
+
+        val autoHealed = SessionPathUtils.rewriteSessionJsonOutputFolders(
+            sessionJson = raw,
+            newDownloadDir = "/storage/emulated/0/Download/MagPlay",
+            oldDownloadDir = null,
+            shouldRewrite = { true },
+        )
+        assertTrue(autoHealed != null)
+        assertTrue(autoHealed.contains("/storage/emulated/0/Download/MagPlay/ShowA"))
+
+        val candidates = SessionPathUtils.candidateTaskBaseDirs(
+            taskOutputFolder = "/old/path/MagPlay/ShowA",
+            currentDownloadDir = "/new/path/MagPlay",
+        )
+        assertEquals(
+            listOf("/old/path/MagPlay/ShowA", "/new/path/MagPlay/ShowA", "/new/path/MagPlay"),
+            candidates,
+        )
+    }
 }

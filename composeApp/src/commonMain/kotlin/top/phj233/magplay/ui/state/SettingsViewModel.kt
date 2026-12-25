@@ -43,11 +43,23 @@ class SettingsViewModel(
             val oldDir = settingsRepository.resolvedDownloadDir()
             val newDir = PlatformStorage.ensureMagPlayDir(path)
             if (oldDir != newDir) {
+                val wasRunning = sessionController.isRunning
+                // 迁移前先停止引擎以刷盘 session.json 并释放旧目录句柄
+                if (wasRunning) {
+                    sessionController.shutdown()
+                }
                 val migrated = PlatformStorage.migrateDirectory(oldDir, newDir)
+                sessionController.rewriteSessionAfterMigration(oldDir, newDir)
                 settingsRepository.update { it.copy(downloadDirectory = newDir) }
+                val restartError = if (wasRunning) {
+                    sessionController.ensureReady().exceptionOrNull()?.message
+                } else {
+                    null
+                }
                 _statusMessage.value = migrated.fold(
                     onSuccess = { count ->
-                        if (count > 0) "已迁移 $count 个文件到 $newDir" else "下载目录已更新：$newDir"
+                        val base = if (count > 0) "已迁移 $count 个文件到 $newDir" else "下载目录已更新：$newDir"
+                        if (restartError != null) "$base（引擎重启失败：$restartError）" else base
                     },
                     onFailure = { err ->
                         "目录已切换，但迁移部分文件失败：${err.message}"

@@ -61,6 +61,78 @@ actual object PlatformStorage {
         moved
     }
 
+    actual fun directoryExists(path: String): Boolean =
+        path.isNotBlank() && File(path).isDirectory
+
+    actual fun readFileText(path: String): String? {
+        val file = File(path)
+        return if (file.isFile) runCatching { file.readText(Charsets.UTF_8) }.getOrNull() else null
+    }
+
+    actual fun writeFileText(path: String, content: String) {
+        val target = File(path)
+        target.parentFile?.mkdirs()
+        val tmp = File(target.parentFile, "${target.name}.tmp")
+        tmp.writeText(content, Charsets.UTF_8)
+        if (!tmp.renameTo(target)) {
+            target.writeText(content, Charsets.UTF_8)
+            tmp.delete()
+        }
+    }
+
+    actual fun deleteTorrentFiles(
+        baseDirs: List<String>,
+        relativePaths: List<String>,
+        protectedRootDir: String,
+    ): Result<Int> {
+        val protectedRoot = runCatching { File(protectedRootDir).canonicalFile }.getOrNull()
+        var deleted = 0
+        val failed = mutableListOf<String>()
+        for (rawBase in baseDirs.distinct()) {
+            if (rawBase.isBlank()) continue
+            val baseDir = runCatching { File(rawBase).canonicalFile }.getOrNull() ?: continue
+            if (!baseDir.isDirectory) continue
+            val dirsToPrune = linkedSetOf<File>()
+            for (rel in relativePaths) {
+                if (rel.isBlank()) continue
+                val target = runCatching { File(baseDir, rel).canonicalFile }.getOrNull() ?: continue
+                if (!target.path.startsWith(baseDir.path + File.separator) && target != baseDir) continue
+                if (target.exists()) {
+                    if (target.delete()) {
+                        deleted++
+                    } else if (target.exists()) {
+                        failed += target.name
+                    }
+                }
+                var parent = target.parentFile
+                while (parent != null && parent != baseDir && parent != protectedRoot) {
+                    if (!parent.path.startsWith(baseDir.path + File.separator)) break
+                    if (parent.name.equals("MagPlay", ignoreCase = true)) break
+                    dirsToPrune += parent
+                    parent = parent.parentFile
+                }
+            }
+            dirsToPrune.sortedByDescending { it.path.length }.forEach { dir ->
+                if (dir.isDirectory && dir.list().isNullOrEmpty()) {
+                    dir.delete()
+                }
+            }
+            if (baseDir != protectedRoot &&
+                !baseDir.name.equals("MagPlay", ignoreCase = true) &&
+                baseDir.isDirectory &&
+                baseDir.list().isNullOrEmpty()
+            ) {
+                baseDir.delete()
+            }
+        }
+        return if (failed.isEmpty()) {
+            Result.success(deleted)
+        } else {
+            val sample = failed.distinct().take(2).joinToString("、")
+            Result.failure(IllegalStateException("仍有 ${failed.size} 个文件未能删除（$sample）"))
+        }
+    }
+
     actual fun readText(fileName: String): String? {
         val file = File(appDataDir(), fileName)
         return if (file.exists()) file.readText(Charsets.UTF_8) else null
