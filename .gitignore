@@ -12,3 +12,7 @@ local.properties
 sign.properties
 signing.properties
 *.keystore
+# Rust 原生构建产物
+native/magplay-torrent/target/
+native/magplay-torrent/build/
+androidApp/src/main/jniLibs/

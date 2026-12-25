@@ -1,0 +1,266 @@
+# MagPlay 跨平台 CI/CD 工作流
+# 覆盖：共享层单元测试、Rust librqbit 交叉编译、Android 多架构 APK、Desktop 三端打包、iOS 模拟器框架构建
+
+name: MagPlay CI
+
+on:
+  push:
+    branches: [ "main" ]
+    tags:
+      - "v*"
+  pull_request:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+concurrency:
+  group: magplay-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  JAVA_VERSION: "21"
+  RUST_VERSION: "1.96.0"
+  # CI 环境关闭 Rust 增量编译以提升 rust-cache 命中率，同时关闭调试符号加速链接
+  CARGO_INCREMENTAL: "0"
+  RUSTFLAGS: "-C debuginfo=0"
+
+jobs:
+  # 第一阶段：运行共享模块 KMP 单元测试（无需原生库）
+  shared-tests:
+    name: 共享层单元测试
+    runs-on: ubuntu-latest
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 安装 JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: ${{ env.JAVA_VERSION }}
+
+      - name: 配置 Gradle 缓存
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: 授予 gradlew 执行权限
+        run: chmod +x gradlew
+
+      - name: 执行 shared 桌面端单元测试
+        run: ./gradlew :shared:desktopTest
+
+  # 第二阶段：交叉编译 Rust librqbit 原生库并构建 Android 多架构 APK
+  android-build:
+    name: Android 交叉编译与打包
+    runs-on: ubuntu-latest
+    needs: shared-tests
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 安装 JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: ${{ env.JAVA_VERSION }}
+
+      - name: 配置 Gradle 缓存
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: 安装 Android SDK 37.2 与 NDK
+        uses: android-actions/setup-android@v3
+      - name: 安装目标平台 SDK 与 NDK 工具链
+        run: |
+          sdkmanager "platforms;android-37.2" "build-tools;37.0.0" "ndk;30.0.14904198"
+
+      - name: 安装 Rust 工具链与 Android 目标
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST_VERSION }}
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android,i686-linux-android
+
+      - name: 缓存 Cargo 依赖与编译产物
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: native/magplay-torrent
+
+      - name: 交叉编译 Android 各架构 libmagplay_torrent.so
+        working-directory: native/magplay-torrent
+        run: |
+          TOOLCHAIN="$ANDROID_HOME/ndk/30.0.14904198/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$TOOLCHAIN/aarch64-linux-android26-clang"
+          export CARGO_TARGET_ARMV7_LINUX_ANDROIDEABI_LINKER="$TOOLCHAIN/armv7a-linux-androideabi26-clang"
+          export CARGO_TARGET_X86_64_LINUX_ANDROID_LINKER="$TOOLCHAIN/x86_64-linux-android26-clang"
+          export CARGO_TARGET_I686_LINUX_ANDROID_LINKER="$TOOLCHAIN/i686-linux-android26-clang"
+
+          cargo build --release --target aarch64-linux-android
+          cargo build --release --target armv7-linux-androideabi
+          cargo build --release --target x86_64-linux-android
+          cargo build --release --target i686-linux-android
+
+          mkdir -p ../../androidApp/src/main/jniLibs/{arm64-v8a,armeabi-v7a,x86_64,x86}
+          cp target/aarch64-linux-android/release/libmagplay_torrent.so ../../androidApp/src/main/jniLibs/arm64-v8a/
+          cp target/armv7-linux-androideabi/release/libmagplay_torrent.so ../../androidApp/src/main/jniLibs/armeabi-v7a/
+          cp target/x86_64-linux-android/release/libmagplay_torrent.so ../../androidApp/src/main/jniLibs/x86_64/
+          cp target/i686-linux-android/release/libmagplay_torrent.so ../../androidApp/src/main/jniLibs/x86/
+
+      - name: 解码签名密钥（仅在配置密钥且为 Release 构建时启用）
+        if: ${{ github.event_name != 'pull_request' }}
+        env:
+          ENCODED_KEYSTORE: ${{ secrets.KEYSTORE }}
+        run: |
+          if [ -n "$ENCODED_KEYSTORE" ]; then
+            echo "$ENCODED_KEYSTORE" | base64 -d > androidApp/release.keystore
+          fi
+
+      - name: 授予 gradlew 执行权限
+        run: chmod +x gradlew
+
+      - name: 构建 Android Release APK
+        env:
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+        run: |
+          if [ -f androidApp/release.keystore ]; then
+            ./gradlew :androidApp:assembleRelease
+          else
+            ./gradlew :androidApp:assembleDebug
+          fi
+
+      - name: 上传 Android APK 构建产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: magplay-android-apk
+          path: androidApp/build/outputs/apk/**/*.apk
+
+  # 第三阶段：Desktop 三端（Windows / Linux / macOS）原生库与安装包构建
+  desktop-build:
+    name: Desktop 构建 (${{ matrix.os }})
+    needs: shared-tests
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ ubuntu-latest, windows-latest, macos-latest ]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 安装 JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: ${{ env.JAVA_VERSION }}
+
+      - name: 配置 Gradle 缓存
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: 安装 Rust 工具链
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST_VERSION }}
+
+      - name: 缓存 Cargo 依赖与编译产物
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: native/magplay-torrent
+
+      - name: 编译当前平台 Desktop 原生引擎库
+        working-directory: native/magplay-torrent
+        run: cargo build --release
+
+      - name: 授予 gradlew 执行权限（类 Unix）
+        if: runner.os != 'Windows'
+        run: chmod +x gradlew
+
+      - name: 打包 Desktop 应用分发产物
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            ./gradlew :composeApp:packageDeb
+          elif [ "$RUNNER_OS" = "macOS" ]; then
+            ./gradlew :composeApp:packageDmg
+          else
+            ./gradlew.bat :composeApp:packageMsi
+          fi
+
+      - name: 上传 Desktop 安装包与原生库
+        uses: actions/upload-artifact@v4
+        with:
+          name: magplay-desktop-${{ runner.os }}
+          path: |
+            composeApp/build/compose/binaries/main/**/*
+            native/magplay-torrent/target/release/libmagplay_torrent.*
+            native/magplay-torrent/target/release/magplay_torrent.dll
+
+  # 第四阶段：在 macOS 上编译 iOS XCFramework 与 ComposeApp.framework
+  ios-build:
+    name: iOS 框架交叉编译
+    needs: shared-tests
+    runs-on: macos-latest
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 安装 JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: ${{ env.JAVA_VERSION }}
+
+      - name: 配置 Gradle 缓存
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: 安装 Rust 工具链与 iOS 目标
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST_VERSION }}
+          targets: aarch64-apple-ios,aarch64-apple-ios-sim
+
+      - name: 缓存 Cargo 依赖与编译产物
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: native/magplay-torrent
+
+      - name: 构建 iOS 静态库与 XCFramework
+        working-directory: native/magplay-torrent
+        run: |
+          chmod +x build-unix.sh
+          ./build-unix.sh ios
+
+      - name: 授予 gradlew 执行权限
+        run: chmod +x gradlew
+
+      - name: 链接 iOS 模拟器 ComposeApp Framework
+        run: ./gradlew :composeApp:linkDebugFrameworkIosSimulatorArm64
+
+      - name: 上传 iOS 框架产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: magplay-ios-frameworks
+          path: |
+            native/magplay-torrent/build/MagPlayTorrent.xcframework
+            composeApp/build/bin/iosSimulatorArm64/debugFramework/ComposeApp.framework
+
+  # 发布阶段：推送 v* 标签时自动汇总产物并创建 GitHub Release
+  release:
+    name: 发布 GitHub Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [ android-build, desktop-build, ios-build ]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: 下载全部构建产物
+        uses: actions/download-artifact@v4
+        with:
+          path: release-artifacts
+
+      - name: 创建 Release 并挂载产物
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            release-artifacts/magplay-android-apk/**/*.apk
+            release-artifacts/magplay-desktop-*/**/*.msi
+            release-artifacts/magplay-desktop-*/**/*.deb
+            release-artifacts/magplay-desktop-*/**/*.dmg
