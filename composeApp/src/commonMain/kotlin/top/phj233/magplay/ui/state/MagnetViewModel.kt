@@ -21,6 +21,7 @@ data class ActiveStreamState(
     val fileName: String,
     val streamUrl: String,
     val task: DownloadTask? = null,
+    val siblingVideos: List<top.phj233.magplay.model.TorrentFileInfo> = emptyList(),
 )
 
 data class MagnetUiState(
@@ -69,6 +70,29 @@ class MagnetViewModel(
         }
     }
 
+    fun streamUrlFor(infoHash: String, fileIndex: Int): String? =
+        engine.streamBaseUrl?.let { engine.streamUrlFor(infoHash, fileIndex) }
+
+    fun openStreamFromTask(task: DownloadTask, fileIndex: Int, onStarted: () -> Unit) {
+        val url = engine.streamBaseUrl?.let { engine.streamUrlFor(task.infoHash, fileIndex) } ?: return
+        val fileName = task.files.getOrNull(fileIndex)?.name ?: task.name
+        _uiState.update {
+            it.copy(
+                managedHashes = it.managedHashes + task.infoHash.lowercase(),
+                activeStream = ActiveStreamState(
+                    infoHash = task.infoHash,
+                    title = task.name,
+                    fileIndex = fileIndex,
+                    fileName = fileName,
+                    streamUrl = url,
+                    task = task,
+                    siblingVideos = task.files.filter { f -> f.isVideo },
+                ),
+            )
+        }
+        onStarted()
+    }
+
     fun startStream(info: MagnetInfo, fileIndex: Int, onStarted: () -> Unit) {
         viewModelScope.launch {
             sessionController.ensureReady().onFailure { err ->
@@ -88,6 +112,7 @@ class MagnetViewModel(
                                 fileName = fileName,
                                 streamUrl = url,
                                 task = task,
+                                siblingVideos = info.files.filter { f -> f.isVideo },
                             ),
                         )
                     }
@@ -148,11 +173,20 @@ class MagnetViewModel(
         viewModelScope.launch {
             engine.getTask(active.infoHash).onSuccess { task ->
                 _uiState.update { state ->
-                    state.copy(activeStream = state.activeStream?.copy(task = task))
+                    state.copy(
+                        activeStream = state.activeStream?.copy(
+                            task = task,
+                            siblingVideos = task.files.filter { it.isVideo }.ifEmpty {
+                                state.activeStream.siblingVideos
+                            },
+                        ),
+                    )
                 }
             }
         }
     }
+
+    fun streamBaseUrl(): String? = engine.streamBaseUrl
 
     fun consumeToast() {
         _uiState.update { it.copy(toastMessage = null) }

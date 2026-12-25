@@ -8,3 +8,8 @@ import platform.UIKit.UIPasteboard
 actual fun rememberClipboardReader(): () -> String = remember {
     { UIPasteboard.generalPasteboard.string?.trim().orEmpty() }
 }
+
+@Composable
+actual fun rememberClipboardWriter(): (String) -> Unit = remember {
+    { text -> UIPasteboard.generalPasteboard.string = text }
+}

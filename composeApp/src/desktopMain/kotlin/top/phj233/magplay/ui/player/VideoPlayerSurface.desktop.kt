@@ -15,7 +15,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import top.phj233.magplay.ui.components.LiquidGlassSectionCard
+import top.phj233.magplay.ui.components.GlassGroup
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -32,7 +32,7 @@ actual fun VideoPlayerSurface(
 ) {
     var hint by remember { mutableStateOf("桌面端可通过 VLC / MPV 或系统播放器直连本地 Range 流") }
 
-    LiquidGlassSectionCard(modifier = modifier) {
+    GlassGroup(isDark = true, modifier = modifier) {
         Column(
             modifier = Modifier
                 .fillMaxSize()

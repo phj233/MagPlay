@@ -1,5 +1,6 @@
 package top.phj233.magplay.ui.platform
 
+import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.runtime.Composable
@@ -13,6 +14,17 @@ actual fun rememberClipboardReader(): () -> String {
         {
             val manager = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
             manager?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString()?.trim().orEmpty()
+        }
+    }
+}
+
+@Composable
+actual fun rememberClipboardWriter(): (String) -> Unit {
+    val context = LocalContext.current
+    return remember(context) {
+        { text ->
+            val manager = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+            manager?.setPrimaryClip(ClipData.newPlainText("MagPlay", text))
         }
     }
 }

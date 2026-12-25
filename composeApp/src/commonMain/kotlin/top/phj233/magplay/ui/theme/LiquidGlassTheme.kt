@@ -12,16 +12,37 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import top.phj233.magplay.model.ThemeMode
-import top.yukonga.miuix.kmp.blur.Backdrop
+import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
-import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.ThemeController
 
 /**
- * 统一的 iOS Liquid Glass 主题包装，并向上层提供用于实时折射模糊的背景 Backdrop。
+ * MagPlay 统一的 Liquid Glass 语义色板，克制使用单一品牌主色与高对比度中性色。
  */
+object MagPlayPalette {
+    val LightAccent = Color(0xFF0A6CFF)
+    val DarkAccent = Color(0xFF4C9AFF)
+    val LightGroupFill = Color(0xCCFFFFFF)
+    val DarkGroupFill = Color(0x3D1C2434)
+    val LightInputFill = Color(0x140F1E3A)
+    val DarkInputFill = Color(0x28FFFFFF)
+    val LightDivider = Color(0x180F1E3A)
+    val DarkDivider = Color(0x1EFFFFFF)
+    val SuccessLight = Color(0xFF0F8A5F)
+    val SuccessDark = Color(0xFF43D09A)
+    val WarningLight = Color(0xFFB86E00)
+    val WarningDark = Color(0xFFFFB84D)
+
+    fun accent(isDark: Boolean): Color = if (isDark) DarkAccent else LightAccent
+    fun groupFill(isDark: Boolean): Color = if (isDark) DarkGroupFill else LightGroupFill
+    fun inputFill(isDark: Boolean): Color = if (isDark) DarkInputFill else LightInputFill
+    fun divider(isDark: Boolean): Color = if (isDark) DarkDivider else LightDivider
+    fun success(isDark: Boolean): Color = if (isDark) SuccessDark else SuccessLight
+    fun warning(isDark: Boolean): Color = if (isDark) WarningDark else WarningLight
+}
+
 @Composable
 fun LiquidGlassTheme(
     themeMode: ThemeMode,
@@ -45,65 +66,64 @@ fun LiquidGlassTheme(
 }
 
 /**
- * 绘制柔和流动感的多层环境光背景并通过 layerBackdrop 捕获，供 miuix-glass 组件折射透出。
+ * 关键架构：将环境光背景与全部可滚动页面内容统一放进 layerBackdrop(backdrop)，
+ * 确保浮在最上层的 GlassTopAppBar 与 GlassNavigationBar 能实时折射并穿透下方的卡片、文字与色彩。
  */
 @Composable
-fun LiquidAmbientBackdrop(
+fun LiquidBackdropScene(
+    backdrop: LayerBackdrop,
     isDark: Boolean,
     modifier: Modifier = Modifier,
-    content: @Composable BoxScope.(backdrop: Backdrop) -> Unit,
+    content: @Composable BoxScope.() -> Unit,
 ) {
-    val backdrop = rememberLayerBackdrop()
-    Box(modifier = modifier.fillMaxSize()) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .layerBackdrop(backdrop),
-        ) {
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val baseTop = if (isDark) Color(0xFF0A1020) else Color(0xFFEEF4FF)
-                val baseBottom = if (isDark) Color(0xFF111827) else Color(0xFFF6F1FF)
-                drawRect(
-                    brush = Brush.verticalGradient(listOf(baseTop, baseBottom)),
-                )
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            if (isDark) Color(0x552D6CDF) else Color(0x667CB9FF),
-                            Color.Transparent,
-                        ),
-                        center = Offset(size.width * 0.15f, size.height * 0.12f),
-                        radius = size.maxDimension * 0.55f,
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .layerBackdrop(backdrop),
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val topBase = if (isDark) Color(0xFF070B14) else Color(0xFFE7EFFC)
+            val bottomBase = if (isDark) Color(0xFF0D1322) else Color(0xFFF3EEFA)
+            drawRect(brush = Brush.verticalGradient(listOf(topBase, bottomBase)))
+
+            // 适度对比度的环境色斑，使玻璃边缘折射与穿透层次清晰可见
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        if (isDark) Color(0x701B5DE8) else Color(0x887AB4FF),
+                        Color.Transparent,
                     ),
-                    radius = size.maxDimension * 0.55f,
-                    center = Offset(size.width * 0.15f, size.height * 0.12f),
-                )
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            if (isDark) Color(0x4436C5B0) else Color(0x558DE8D7),
-                            Color.Transparent,
-                        ),
-                        center = Offset(size.width * 0.88f, size.height * 0.34f),
-                        radius = size.maxDimension * 0.48f,
+                    center = Offset(size.width * 0.14f, size.height * 0.10f),
+                    radius = size.maxDimension * 0.46f,
+                ),
+                radius = size.maxDimension * 0.46f,
+                center = Offset(size.width * 0.14f, size.height * 0.10f),
+            )
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        if (isDark) Color(0x5A16A08A) else Color(0x756ADDCB),
+                        Color.Transparent,
                     ),
-                    radius = size.maxDimension * 0.48f,
-                    center = Offset(size.width * 0.88f, size.height * 0.34f),
-                )
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            if (isDark) Color(0x447C5CFF) else Color(0x44C8B6FF),
-                            Color.Transparent,
-                        ),
-                        center = Offset(size.width * 0.45f, size.height * 0.88f),
-                        radius = size.maxDimension * 0.52f,
+                    center = Offset(size.width * 0.88f, size.height * 0.56f),
+                    radius = size.maxDimension * 0.44f,
+                ),
+                radius = size.maxDimension * 0.44f,
+                center = Offset(size.width * 0.88f, size.height * 0.56f),
+            )
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        if (isDark) Color(0x555E4AE3) else Color(0x66BFA9FF),
+                        Color.Transparent,
                     ),
-                    radius = size.maxDimension * 0.52f,
-                    center = Offset(size.width * 0.45f, size.height * 0.88f),
-                )
-            }
+                    center = Offset(size.width * 0.25f, size.height * 0.88f),
+                    radius = size.maxDimension * 0.42f,
+                ),
+                radius = size.maxDimension * 0.42f,
+                center = Offset(size.width * 0.25f, size.height * 0.88f),
+            )
         }
-        content(backdrop)
+        content()
     }
 }

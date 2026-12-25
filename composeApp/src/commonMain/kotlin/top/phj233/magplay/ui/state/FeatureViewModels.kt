@@ -135,6 +135,14 @@ class DownloadsViewModel(
         }
     }
 
+    fun fetchTaskDetail(infoHash: String, onLoaded: (DownloadTask) -> Unit) {
+        viewModelScope.launch {
+            engine.getTask(infoHash)
+                .onSuccess(onLoaded)
+                .onFailure { err -> _uiState.update { it.copy(message = err.message) } }
+        }
+    }
+
     fun consumeMessage() = _uiState.update { it.copy(message = null) }
 }
 
