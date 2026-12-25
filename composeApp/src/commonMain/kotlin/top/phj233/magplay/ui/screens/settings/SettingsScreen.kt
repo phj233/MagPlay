@@ -9,30 +9,41 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 import top.phj233.magplay.model.AppSettings
 import top.phj233.magplay.model.ThemeMode
 import top.phj233.magplay.ui.components.GlassGroup
 import top.phj233.magplay.ui.components.GlassInsetDivider
-import top.phj233.magplay.ui.components.GlassNavRow
 import top.phj233.magplay.ui.components.GlassSectionHeader
+import top.phj233.magplay.ui.components.PreferenceIcon
 import top.phj233.magplay.ui.components.PrimaryGlassButton
+import top.phj233.magplay.ui.components.SecondaryGlassButton
 import top.phj233.magplay.ui.components.TranslucentGlassInput
+import top.phj233.magplay.ui.platform.rememberFolderPicker
+import top.phj233.magplay.ui.theme.GlassConfigPresets
+import top.phj233.magplay.ui.theme.LocalGlassConfig
 import top.phj233.magplay.ui.theme.MagPlayPalette
-import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.glass.GlassSegmentedTabRow
 import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Folder
+import top.yukonga.miuix.kmp.icon.symbol.Glasses
 import top.yukonga.miuix.kmp.icon.symbol.Info
-import top.yukonga.miuix.kmp.icon.symbol.Refresh
+import top.yukonga.miuix.kmp.icon.symbol.Link
+import top.yukonga.miuix.kmp.icon.symbol.Paste
+import top.yukonga.miuix.kmp.icon.symbol.Save
+import top.yukonga.miuix.kmp.icon.symbol.Tune
+import top.yukonga.miuix.kmp.preference.ArrowPreference
+import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -48,11 +59,19 @@ fun SettingsScreen(
     onThemeModeChange: (ThemeMode) -> Unit,
     onDownloadDirChange: (String) -> Unit,
     onAutoDetectClipboardChange: (Boolean) -> Unit,
+    onOpenGlassAppearance: () -> Unit,
+    onOpenEnginePerformance: () -> Unit,
     onOpenTrackerManager: () -> Unit,
     onOpenAbout: () -> Unit,
 ) {
     val downloadDirState = rememberTextFieldState(initialText = settings.downloadDirectory)
+    val glassConfig = LocalGlassConfig.current
+    val haptic = LocalHapticFeedback.current
     val accent = MagPlayPalette.accent(isDark)
+    val openFolderPicker = rememberFolderPicker { selected ->
+        downloadDirState.setTextAndPlaceCursorAtEnd(selected)
+        onDownloadDirChange(selected)
+    }
     LaunchedEffect(settings.downloadDirectory) {
         if (downloadDirState.text.toString() != settings.downloadDirectory) {
             downloadDirState.setTextAndPlaceCursorAtEnd(settings.downloadDirectory)
@@ -82,47 +101,58 @@ fun SettingsScreen(
                 GlassSectionHeader(title = "外观")
                 GlassGroup(
                     isDark = isDark,
-                    contentPadding = PaddingValues(16.dp),
+                    contentPadding = PaddingValues(vertical = 8.dp),
                 ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        GlassSegmentedTabRow(
-                            tabs = listOf("跟随系统", "浅色", "深色"),
-                            selectedIndex = themeIndex,
-                            onSelect = { idx ->
-                                onThemeModeChange(
-                                    when (idx) {
-                                        1 -> ThemeMode.LIGHT
-                                        2 -> ThemeMode.DARK
-                                        else -> ThemeMode.SYSTEM
-                                    },
-                                )
-                            },
-                            backdrop = backdrop,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "自动检测剪贴板磁链",
-                                    style = MiuixTheme.textStyles.body1.copy(fontWeight = FontWeight.Medium),
-                                    color = MiuixTheme.colorScheme.onBackground,
-                                )
-                                Text(
-                                    text = "切回解析页时自动识别 magnet 链接",
-                                    style = MiuixTheme.textStyles.footnote2,
-                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                )
-                            }
-                            Switch(
-                                checked = settings.autoDetectClipboard,
-                                onCheckedChange = onAutoDetectClipboardChange,
+                    GlassSegmentedTabRow(
+                        tabs = listOf("跟随系统", "浅色", "深色"),
+                        selectedIndex = themeIndex,
+                        onSelect = { idx ->
+                            haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                            onThemeModeChange(
+                                when (idx) {
+                                    1 -> ThemeMode.LIGHT
+                                    2 -> ThemeMode.DARK
+                                    else -> ThemeMode.SYSTEM
+                                },
                             )
-                        }
-                    }
+                        },
+                        backdrop = backdrop,
+                        style = GlassConfigPresets.resolveStyle(isDark),
+                        material = GlassConfigPresets.resolveMaterial(glassConfig, isDark),
+                        stroke = GlassConfigPresets.resolveStroke(glassConfig, isDark),
+                        surfaceAlpha = glassConfig.surfaceAlpha,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                    )
+                    GlassInsetDivider(isDark)
+                    ArrowPreference(
+                        title = "Glass 外观与实时预览",
+                        summary = "${GlassConfigPresets.presetNames.getOrElse(glassConfig.presetIndex) { "纯透水晶" }} · 模糊 ${glassConfig.blurRadiusDp.toInt()}dp",
+                        startAction = {
+                            PreferenceIcon(
+                                icon = MiuixIcons.Symbol.Glasses.toImageVector(),
+                                tint = accent,
+                            )
+                        },
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                            onOpenGlassAppearance()
+                        },
+                    )
+                    GlassInsetDivider(isDark)
+                    SwitchPreference(
+                        title = "自动检测剪贴板磁链",
+                        summary = "切回解析页时自动识别 magnet 链接",
+                        startAction = {
+                            PreferenceIcon(
+                                icon = MiuixIcons.Symbol.Paste.toImageVector(),
+                                tint = accent,
+                            )
+                        },
+                        checked = settings.autoDetectClipboard,
+                        onCheckedChange = onAutoDetectClipboardChange,
+                    )
                 }
             }
         }
@@ -134,18 +164,37 @@ fun SettingsScreen(
                     isDark = isDark,
                     contentPadding = PaddingValues(16.dp),
                 ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         TranslucentGlassInput(
                             state = downloadDirState,
                             label = "保存路径",
                             isDark = isDark,
+                            lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 1, maxHeightInLines = 3),
                         )
-                        PrimaryGlassButton(
-                            text = "保存目录",
-                            isDark = isDark,
-                            onClick = { onDownloadDirChange(downloadDirState.text.toString()) },
+                        Text(
+                            text = "变更目录时会自动迁移旧文件，并确保创建 MagPlay 子目录。",
+                            style = MiuixTheme.textStyles.footnote2,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        )
+                        Row(
                             modifier = Modifier.fillMaxWidth(),
-                        )
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            SecondaryGlassButton(
+                                text = "选择文件夹",
+                                icon = MiuixIcons.Symbol.Folder.toImageVector(),
+                                isDark = isDark,
+                                onClick = openFolderPicker,
+                                modifier = Modifier.weight(1f),
+                            )
+                            PrimaryGlassButton(
+                                text = "保存并迁移",
+                                icon = MiuixIcons.Symbol.Save.toImageVector(),
+                                isDark = isDark,
+                                onClick = { onDownloadDirChange(downloadDirState.text.toString()) },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
                     }
                 }
             }
@@ -155,22 +204,49 @@ fun SettingsScreen(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 GlassSectionHeader(title = "高级与引擎")
                 GlassGroup(isDark = isDark) {
-                    GlassNavRow(
-                        icon = MiuixIcons.Symbol.Refresh.toImageVector(),
-                        iconTint = accent,
-                        title = "Tracker 管理",
-                        subtitle = "批量添加、启停与同步公共推荐列表",
-                        trailingValue = "$enabledTrackerCount / $totalTrackerCount",
-                        onClick = onOpenTrackerManager,
+                    ArrowPreference(
+                        title = "并发与性能参数",
+                        summary = "${settings.engineConfig.peerLimit} 节点 · 窗口 ${settings.engineConfig.maxRequestWindow} · 多线程与限速",
+                        startAction = {
+                            PreferenceIcon(
+                                icon = MiuixIcons.Symbol.Tune.toImageVector(),
+                                tint = accent,
+                            )
+                        },
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                            onOpenEnginePerformance()
+                        },
                     )
-                    GlassInsetDivider(isDark, startIndent = 62.dp)
-                    GlassNavRow(
-                        icon = MiuixIcons.Symbol.Info.toImageVector(),
-                        iconTint = MagPlayPalette.success(isDark),
+                    GlassInsetDivider(isDark)
+                    ArrowPreference(
+                        title = "Tracker 管理",
+                        summary = "已启用 $enabledTrackerCount / $totalTrackerCount · 支持文件与 URL 导入",
+                        startAction = {
+                            PreferenceIcon(
+                                icon = MiuixIcons.Symbol.Link.toImageVector(),
+                                tint = accent,
+                            )
+                        },
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                            onOpenTrackerManager()
+                        },
+                    )
+                    GlassInsetDivider(isDark)
+                    ArrowPreference(
                         title = "关于与引擎状态",
-                        subtitle = "librqbit 9.1.0 · 本地 HTTP Range 流媒体",
-                        trailingValue = if (engineRunning) "运行中" else "待机",
-                        onClick = onOpenAbout,
+                        summary = if (engineRunning) "librqbit 9.1.0 · 运行中" else "librqbit 9.1.0 · 待机",
+                        startAction = {
+                            PreferenceIcon(
+                                icon = MiuixIcons.Symbol.Info.toImageVector(),
+                                tint = if (engineRunning) MagPlayPalette.success(isDark) else accent,
+                            )
+                        },
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                            onOpenAbout()
+                        },
                     )
                 }
             }

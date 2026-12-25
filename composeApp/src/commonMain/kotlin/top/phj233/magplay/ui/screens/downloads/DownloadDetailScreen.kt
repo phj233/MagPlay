@@ -25,6 +25,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlin.time.Duration.Companion.seconds
 import top.phj233.magplay.model.DownloadState
 import top.phj233.magplay.model.DownloadTask
 import top.phj233.magplay.ui.components.GlassEmptyState
@@ -73,7 +74,7 @@ fun DownloadDetailScreen(
     LaunchedEffect(infoHash) {
         while (isActive) {
             onFetchDetail(infoHash) { detail = it }
-            delay(1_500)
+            delay(1.5.seconds)
         }
     }
 

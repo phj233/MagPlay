@@ -1,19 +1,13 @@
 package top.phj233.magplay.ui.screens.history
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -25,30 +19,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import top.phj233.magplay.model.MagnetHistory
 import top.phj233.magplay.ui.components.GlassEmptyState
 import top.phj233.magplay.ui.components.GlassGroup
 import top.phj233.magplay.ui.components.GlassInsetDivider
 import top.phj233.magplay.ui.components.GlassSectionHeader
-import top.phj233.magplay.ui.components.PrimaryGlassButton
-import top.phj233.magplay.ui.components.SecondaryGlassButton
 import top.phj233.magplay.ui.components.TranslucentGlassInput
 import top.phj233.magplay.ui.theme.MagPlayPalette
-import top.phj233.magplay.util.FormatUtils
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.Backdrop
-import top.yukonga.miuix.kmp.glass.GlassBottomSheet
-import top.yukonga.miuix.kmp.glass.GlassDialog
 import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.glass.GlassSegmentedTabRow
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Add
-import top.yukonga.miuix.kmp.icon.symbol.Delete
-import top.yukonga.miuix.kmp.icon.symbol.Edit
 import top.yukonga.miuix.kmp.icon.symbol.Recent
 import top.yukonga.miuix.kmp.icon.symbol.Search
 import top.yukonga.miuix.kmp.symbol.toImageVector
@@ -65,7 +49,7 @@ fun HistoryScreen(
     onQueryChange: (String) -> Unit,
     onAddManual: (title: String, magnetLink: String, note: String) -> Result<Unit>,
     onUpdateEntry: (MagnetHistory, title: String, note: String) -> Unit,
-    onDeleteEntry: (Long) -> Unit,
+    onDeleteEntry: (MagnetHistory, deleteFiles: Boolean) -> Unit,
     onReparse: (String) -> Unit,
 ) {
     var filterIndex by remember { mutableIntStateOf(0) }
@@ -166,70 +150,14 @@ fun HistoryScreen(
             item {
                 GlassGroup(isDark = isDark) {
                     filtered.forEachIndexed { index, entry ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onReparse(entry.magnetLink) }
-                                .padding(start = 16.dp, end = 10.dp, top = 12.dp, bottom = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(3.dp),
-                            ) {
-                                Text(
-                                    text = entry.title,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                    style = MiuixTheme.textStyles.body1.copy(fontWeight = FontWeight.Medium),
-                                    color = MiuixTheme.colorScheme.onBackground,
-                                )
-                                if (entry.note.isNotBlank()) {
-                                    Text(
-                                        text = entry.note,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        style = MiuixTheme.textStyles.footnote1,
-                                        color = accent,
-                                    )
-                                }
-                                Text(
-                                    text = buildList {
-                                        if (entry.totalSize > 0L) add(FormatUtils.formatBytes(entry.totalSize))
-                                        if (entry.fileCount > 0) add("${entry.fileCount} 文件")
-                                        add(entry.infoHash.take(12))
-                                    }.joinToString(" · "),
-                                    style = MiuixTheme.textStyles.footnote2,
-                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(6.dp))
-                            GlassIconButton(
-                                onClick = { editing = entry },
-                                backdrop = backdrop,
-                                size = 40.dp,
-                            ) {
-                                Icon(
-                                    imageVector = MiuixIcons.Symbol.Edit.toImageVector(),
-                                    contentDescription = "编辑",
-                                    tint = MiuixTheme.colorScheme.onBackground,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(6.dp))
-                            GlassIconButton(
-                                onClick = { pendingDelete = entry },
-                                backdrop = backdrop,
-                                size = 40.dp,
-                            ) {
-                                Icon(
-                                    imageVector = MiuixIcons.Symbol.Delete.toImageVector(),
-                                    contentDescription = "删除",
-                                    tint = MiuixTheme.colorScheme.error,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-                        }
+                        HistoryRow(
+                            entry = entry,
+                            isDark = isDark,
+                            backdrop = backdrop,
+                            onReparse = { onReparse(entry.magnetLink) },
+                            onEdit = { editing = entry },
+                            onDelete = { pendingDelete = entry },
+                        )
                         if (index < filtered.lastIndex) {
                             GlassInsetDivider(isDark)
                         }
@@ -240,132 +168,32 @@ fun HistoryScreen(
     }
 
     if (showAddSheet) {
-        val titleState = rememberTextFieldState()
-        val linkState = rememberTextFieldState()
-        val noteState = rememberTextFieldState()
-        var err by remember { mutableStateOf<String?>(null) }
-
-        GlassBottomSheet(
+        AddHistorySheet(
             show = true,
+            isDark = isDark,
             backdrop = pageBackdrop,
-            title = "新增磁力记录",
-            onDismissRequest = { showAddSheet = false },
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                TranslucentGlassInput(state = titleState, label = "自定义标题（可选）", isDark = isDark)
-                TranslucentGlassInput(
-                    state = linkState,
-                    label = "磁力链接 magnet:?...",
-                    isDark = isDark,
-                    lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 1, maxHeightInLines = 3),
-                )
-                TranslucentGlassInput(state = noteState, label = "备注（可选）", isDark = isDark)
-                if (err != null) {
-                    Text(
-                        text = err.orEmpty(),
-                        color = MiuixTheme.colorScheme.error,
-                        style = MiuixTheme.textStyles.footnote1,
-                    )
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    SecondaryGlassButton(
-                        text = "取消",
-                        isDark = isDark,
-                        onClick = { showAddSheet = false },
-                        modifier = Modifier.weight(1f),
-                    )
-                    PrimaryGlassButton(
-                        text = "保存记录",
-                        isDark = isDark,
-                        onClick = {
-                            onAddManual(
-                                titleState.text.toString(),
-                                linkState.text.toString(),
-                                noteState.text.toString(),
-                            )
-                                .onSuccess { showAddSheet = false }
-                                .onFailure { err = it.message ?: "链接无效" }
-                        },
-                        modifier = Modifier.weight(1.3f),
-                    )
-                }
-            }
-        }
+            onDismiss = { showAddSheet = false },
+            onSave = onAddManual,
+        )
     }
 
     editing?.let { entry ->
-        val titleState = rememberTextFieldState(initialText = entry.title)
-        val noteState = rememberTextFieldState(initialText = entry.note)
-
-        GlassDialog(
-            show = true,
+        EditHistoryDialog(
+            entry = entry,
+            isDark = isDark,
             backdrop = pageBackdrop,
-            title = "编辑历史记录",
-            onDismissRequest = { editing = null },
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                TranslucentGlassInput(state = titleState, label = "标题", isDark = isDark)
-                TranslucentGlassInput(state = noteState, label = "备注", isDark = isDark)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    SecondaryGlassButton(
-                        text = "取消",
-                        isDark = isDark,
-                        onClick = { editing = null },
-                        modifier = Modifier.weight(1f),
-                    )
-                    PrimaryGlassButton(
-                        text = "保存",
-                        isDark = isDark,
-                        onClick = {
-                            onUpdateEntry(entry, titleState.text.toString(), noteState.text.toString())
-                            editing = null
-                        },
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-            }
-        }
+            onDismiss = { editing = null },
+            onSave = { title, note -> onUpdateEntry(entry, title, note) },
+        )
     }
 
     pendingDelete?.let { entry ->
-        GlassDialog(
-            show = true,
+        DeleteHistoryDialog(
+            entry = entry,
+            isDark = isDark,
             backdrop = pageBackdrop,
-            title = "删除记录",
-            summary = "确定从解析历史中移除「${entry.title}」吗？",
-            onDismissRequest = { pendingDelete = null },
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                SecondaryGlassButton(
-                    text = "取消",
-                    isDark = isDark,
-                    onClick = { pendingDelete = null },
-                    modifier = Modifier.weight(1f),
-                )
-                PrimaryGlassButton(
-                    text = "确认删除",
-                    isDark = isDark,
-                    onClick = {
-                        onDeleteEntry(entry.id)
-                        pendingDelete = null
-                    },
-                    modifier = Modifier.weight(1f),
-                )
-            }
-        }
+            onDismiss = { pendingDelete = null },
+            onConfirm = { deleteFiles -> onDeleteEntry(entry, deleteFiles) },
+        )
     }
 }

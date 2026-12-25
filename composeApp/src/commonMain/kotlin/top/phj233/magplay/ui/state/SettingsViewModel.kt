@@ -1,0 +1,176 @@
+package top.phj233.magplay.ui.state
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import top.phj233.magplay.data.PlatformStorage
+import top.phj233.magplay.data.SettingsRepository
+import top.phj233.magplay.data.TrackerRepository
+import top.phj233.magplay.model.AppSettings
+import top.phj233.magplay.model.EnginePerformanceConfig
+import top.phj233.magplay.model.GlassConfig
+import top.phj233.magplay.model.ThemeMode
+import top.phj233.magplay.model.TrackerEntry
+
+class SettingsViewModel(
+    private val settingsRepository: SettingsRepository,
+    private val trackerRepository: TrackerRepository,
+    private val sessionController: EngineSessionController,
+) : ViewModel() {
+    val settings: StateFlow<AppSettings> = settingsRepository.settings
+    val trackers: StateFlow<List<TrackerEntry>> = trackerRepository.trackers
+    val appliedEngineConfig: StateFlow<EnginePerformanceConfig?> = sessionController.appliedConfig
+
+    private val _isRestartingEngine = MutableStateFlow(false)
+    val isRestartingEngine: StateFlow<Boolean> = _isRestartingEngine.asStateFlow()
+
+    private var hotReloadJob: Job? = null
+
+    private val _statusMessage = MutableStateFlow<String?>(null)
+    val statusMessage: StateFlow<String?> = _statusMessage.asStateFlow()
+
+    fun setThemeMode(mode: ThemeMode) = settingsRepository.update { it.copy(themeMode = mode) }
+
+    fun setDownloadDir(path: String) {
+        viewModelScope.launch(Dispatchers.Default) {
+            val oldDir = settingsRepository.resolvedDownloadDir()
+            val newDir = PlatformStorage.ensureMagPlayDir(path)
+            if (oldDir != newDir) {
+                val migrated = PlatformStorage.migrateDirectory(oldDir, newDir)
+                settingsRepository.update { it.copy(downloadDirectory = newDir) }
+                _statusMessage.value = migrated.fold(
+                    onSuccess = { count ->
+                        if (count > 0) "已迁移 $count 个文件到 $newDir" else "下载目录已更新：$newDir"
+                    },
+                    onFailure = { err ->
+                        "目录已切换，但迁移部分文件失败：${err.message}"
+                    },
+                )
+            } else {
+                settingsRepository.update { it.copy(downloadDirectory = newDir) }
+                _statusMessage.value = "下载目录未变更：$newDir"
+            }
+        }
+    }
+
+    fun updateGlassConfig(transform: (GlassConfig) -> GlassConfig) {
+        settingsRepository.update { it.copy(glassConfig = transform(it.glassConfig)) }
+    }
+
+    fun resetGlassConfig() {
+        settingsRepository.update { it.copy(glassConfig = GlassConfig()) }
+        _statusMessage.value = "已恢复推荐 Glass 参数"
+    }
+
+    fun updateEngineConfig(
+        hotApplyLimits: Boolean = false,
+        transform: (EnginePerformanceConfig) -> EnginePerformanceConfig,
+    ) {
+        var nextConfig = settingsRepository.settings.value.engineConfig
+        settingsRepository.update {
+            nextConfig = transform(it.engineConfig)
+            it.copy(engineConfig = nextConfig)
+        }
+        if (!sessionController.isRunning) return
+
+        if (hotApplyLimits) {
+            viewModelScope.launch {
+                sessionController.applyRateLimits(nextConfig)
+            }
+            return
+        }
+
+        // librqbit 并发拓扑参数不可原地修改：空队列时防抖自动热重载，有活跃任务时提示用户手动重启以免打断播放
+        val applied = sessionController.appliedConfig.value
+        if (applied != null && nextConfig.hasSameRuntimeTopology(applied)) {
+            hotReloadJob?.cancel()
+            return
+        }
+        hotReloadJob?.cancel()
+        hotReloadJob = viewModelScope.launch {
+            delay(500.milliseconds)
+            if (sessionController.activeTaskCount() == 0 && !_isRestartingEngine.value) {
+                _isRestartingEngine.value = true
+                sessionController.restartWithCurrentConfig()
+                    .onSuccess { _statusMessage.value = "已热更新并发参数" }
+                    .onFailure { err -> _statusMessage.value = "热更新失败：${err.message}" }
+                _isRestartingEngine.value = false
+            }
+        }
+    }
+
+    fun resetEngineConfig() {
+        val defaults = EnginePerformanceConfig()
+        settingsRepository.update { it.copy(engineConfig = defaults) }
+        if (sessionController.isRunning) {
+            viewModelScope.launch {
+                sessionController.applyRateLimits(defaults)
+                val applied = sessionController.appliedConfig.value
+                if (applied != null && !defaults.hasSameRuntimeTopology(applied) && sessionController.activeTaskCount() == 0) {
+                    restartEngine()
+                }
+            }
+        }
+        _statusMessage.value = "已恢复默认并发参数"
+    }
+
+    fun restartEngine() {
+        hotReloadJob?.cancel()
+        if (_isRestartingEngine.value) return
+        viewModelScope.launch {
+            _isRestartingEngine.value = true
+            sessionController.restartWithCurrentConfig()
+                .onSuccess { port -> _statusMessage.value = "引擎已重启并应用新并发参数（端口 $port）" }
+                .onFailure { err -> _statusMessage.value = "重启引擎失败：${err.message}" }
+            _isRestartingEngine.value = false
+        }
+    }
+
+    fun importTrackersFromUrl(url: String) {
+        viewModelScope.launch {
+            _statusMessage.value = "正在从 URL 导入 TrackerList..."
+            trackerRepository.importFromUrl(url)
+                .onSuccess { count -> _statusMessage.value = "已导入并持久化 $count 个新 Tracker" }
+                .onFailure { err -> _statusMessage.value = "导入失败: ${err.message}" }
+        }
+    }
+
+    fun exportTrackersText(): String = trackerRepository.exportText()
+
+    fun setAutoDetectClipboard(enabled: Boolean) =
+        settingsRepository.update { it.copy(autoDetectClipboard = enabled) }
+
+    fun addTrackers(rawInput: String) {
+        val added = trackerRepository.addTrackers(rawInput)
+        _statusMessage.value = if (added > 0) "已添加 $added 个 Tracker" else "未检测到新的有效 Tracker"
+    }
+
+    fun toggleTracker(url: String) = trackerRepository.toggle(url)
+
+    fun removeTracker(url: String) = trackerRepository.remove(url)
+
+    fun resetTrackers() {
+        trackerRepository.resetDefaults()
+        _statusMessage.value = "已恢复默认 Tracker 列表"
+    }
+
+    fun fetchBestTrackers() {
+        viewModelScope.launch {
+            _statusMessage.value = "正在拉取公共 Tracker 列表..."
+            trackerRepository.fetchBestTrackers()
+                .onSuccess { count -> _statusMessage.value = "已同步并新增 $count 个 Tracker" }
+                .onFailure { err -> _statusMessage.value = "同步失败: ${err.message}" }
+        }
+    }
+
+    fun consumeMessage() {
+        _statusMessage.value = null
+    }
+}
