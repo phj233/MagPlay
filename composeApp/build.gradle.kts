@@ -87,7 +87,8 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Msi, TargetFormat.Deb, TargetFormat.Dmg)
             packageName = "MagPlay"
-            packageVersion = "0.1.0"
+            // macOS jpackage 要求 CFBundleVersion 主版本号大于 0，因此保持 1.0.0；Windows/Linux 在下方单独对齐 0.1.0
+            packageVersion = "1.0.0"
             description = "Cross-platform magnet streaming player"
             windows {
                 msiPackageVersion = "0.1.0"

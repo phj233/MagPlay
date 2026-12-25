@@ -196,6 +196,17 @@ jobs:
             ./gradlew.bat :composeApp:packageMsi
           fi
 
+      - name: 统一 macOS 安装包文件名与发布标签一致
+        if: startsWith(github.ref, 'refs/tags/v') && runner.os == 'macOS'
+        shell: bash
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          src="composeApp/build/compose/binaries/main/dmg/MagPlay-1.0.0.dmg"
+          dst="composeApp/build/compose/binaries/main/dmg/MagPlay-${version}.dmg"
+          if [ -f "$src" ] && [ "$src" != "$dst" ]; then
+            mv "$src" "$dst"
+          fi
+
       - name: 输出 Windows jpackage 失败日志
         if: ${{ failure() && runner.os == 'Windows' }}
         shell: bash
