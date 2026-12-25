@@ -174,6 +174,46 @@ internal fun PlayerVideoStage(
             )
         }
 
+        // 播放出错或编码不兼容时展示明确原因与手动重试按钮，避免长时间黑屏
+        val errorMessage = snapshot.errorMessage
+        if (stream.isReady && !errorMessage.isNullOrBlank() && seekHint == null) {
+            Column(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .padding(horizontal = 24.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Color.Black.copy(alpha = 0.68f))
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = errorMessage,
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = Color.White,
+                )
+                if (controller != null) {
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(MagPlayPalette.accent(isDark = true).copy(alpha = 0.85f))
+                            .clickable {
+                                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                controller.retry()
+                                onShowControls()
+                            }
+                            .padding(horizontal = 14.dp, vertical = 6.dp),
+                    ) {
+                        Text(
+                            text = "重试播放",
+                            style = MiuixTheme.textStyles.footnote2.copy(fontWeight = FontWeight.SemiBold),
+                            color = Color.White,
+                        )
+                    }
+                }
+            }
+        }
+
         // 双击快进/快退瞬时提示胶囊
         AnimatedVisibility(
             visible = seekHint != null,
@@ -387,6 +427,7 @@ internal fun PlayerVideoStage(
                                 onDragSeekEnd()
                                 haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
                             },
+                            onSeekCancel = onDragSeekEnd,
                         )
                     }
                 }
@@ -405,6 +446,7 @@ private fun PlayerSeekBar(
     accentColor: Color,
     onSeekPreview: (Float) -> Unit,
     onSeekCommit: (Float) -> Unit,
+    onSeekCancel: () -> Unit,
 ) {
     var latestFraction by remember { mutableFloatStateOf(progress) }
     Canvas(
@@ -429,7 +471,7 @@ private fun PlayerSeekBar(
                         onSeekPreview(latestFraction)
                     },
                     onDragEnd = { onSeekCommit(latestFraction) },
-                    onDragCancel = { onSeekCommit(latestFraction) },
+                    onDragCancel = onSeekCancel,
                 )
             },
     ) {

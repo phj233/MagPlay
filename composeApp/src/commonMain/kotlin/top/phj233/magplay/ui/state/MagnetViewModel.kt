@@ -44,6 +44,7 @@ data class MagnetUiState(
     val error: String? = null,
     val reannounceReport: ReannounceReport? = null,
     val isReannouncing: Boolean = false,
+    val isProbingTrackers: Boolean = false,
     val activeStream: ActiveStreamState? = null,
     val managedHashes: Set<String> = emptySet(),
     val toastMessage: String? = null,
@@ -60,6 +61,8 @@ class MagnetViewModel(
     private val _uiState = MutableStateFlow(MagnetUiState())
     val uiState: StateFlow<MagnetUiState> = _uiState.asStateFlow()
     private val lastProbeAtMs = mutableMapOf<String, Long>()
+    private var lastPeerHash: String = ""
+    private var lastPeerSamples: Map<String, PeerSpeedSample> = emptyMap()
 
     fun parse(magnetLink: String) {
         viewModelScope.launch {
@@ -182,7 +185,19 @@ class MagnetViewModel(
                     probeTrackersQuietly(task.infoHash, info.trackers)
                 }
                 .onFailure { err ->
-                    _uiState.update { it.copy(toastMessage = err.message ?: "启动边下边播失败") }
+                    // 启动命令偶发竞态失败时仍放行挂载播放器（若任务已在引擎内可由 ExoPlayer 自动退避重试），避免无限转圈
+                    _uiState.update { state ->
+                        val cur = state.activeStream
+                        state.copy(
+                            toastMessage = err.message ?: "启动边下边播失败",
+                            activeStream = if (cur != null && cur.infoHash.equals(info.infoHash, ignoreCase = true) && cur.fileIndex == fileIndex) {
+                                cur.copy(isReady = true)
+                            } else {
+                                cur
+                            },
+                        )
+                    }
+                    if (!baseReady) onStarted()
                 }
         }
     }
@@ -238,18 +253,29 @@ class MagnetViewModel(
         }
     }
 
+    /**
+     * 供播放页 Tracker Tab 等界面周期性触发非破坏性实时探测。
+     */
+    fun probeTrackers(infoHash: String, force: Boolean = false) {
+        if (force) {
+            lastProbeAtMs.remove(infoHash.lowercase())
+        }
+        probeTrackersQuietly(infoHash)
+    }
+
     // 解析或起播后在后台并发探测各 Tracker 真实状态与节点数，不打断正在进行的流式播放
     private fun probeTrackersQuietly(infoHash: String, extraTrackers: List<String> = emptyList()) {
         val key = infoHash.lowercase()
         val now = PlatformStorage.currentEpochMs()
         val last = lastProbeAtMs[key] ?: 0L
-        if (now - last < AUTO_PROBE_COOLDOWN_MS) return
+        if (now - last < AUTO_PROBE_COOLDOWN_MS || _uiState.value.isProbingTrackers) return
         lastProbeAtMs[key] = now
 
         val candidates = (trackerRepository.enabledUrls() + extraTrackers).distinct()
         if (candidates.isEmpty()) return
 
         viewModelScope.launch {
+            _uiState.update { it.copy(isProbingTrackers = true) }
             engine.probeTrackers(infoHash, candidates)
                 .onSuccess { report ->
                     trackerRepository.recordAnnounceResults(report.details)
@@ -258,6 +284,7 @@ class MagnetViewModel(
                     // 探测失败允许下次重试，不弹出打扰用户的报错提示
                     lastProbeAtMs.remove(key)
                 }
+            _uiState.update { it.copy(isProbingTrackers = false) }
         }
     }
 
@@ -271,9 +298,58 @@ class MagnetViewModel(
 
             val task = taskDeferred.await()
             val rawPeers = peersDeferred.await()
+            val nowMs = PlatformStorage.currentEpochMs()
+            if (!lastPeerHash.equals(hash, ignoreCase = true)) {
+                lastPeerHash = hash
+                lastPeerSamples = emptyMap()
+            }
+            val nextSamples = mutableMapOf<String, PeerSpeedSample>()
             val peersWithCache = rawPeers?.map { peer ->
+                val prev = lastPeerSamples[peer.address]
+                val elapsedMs = if (prev != null) nowMs - prev.sampleMs else 0L
+                val (sample, downSpeed, upSpeed) = when {
+                    prev == null -> PeerSpeedSample(
+                        downloadedBytes = peer.downloadedBytes,
+                        uploadedBytes = peer.uploadedBytes,
+                        sampleMs = nowMs,
+                        smoothDownBps = 0L,
+                        smoothUpBps = 0L,
+                    ).let { Triple(it, 0L, 0L) }
+                    // 忽略过短间隔（如手动连续点刷新），保留上次平滑速率避免算出尖峰
+                    elapsedMs < MIN_PEER_SAMPLE_INTERVAL_MS -> Triple(prev, prev.smoothDownBps, prev.smoothUpBps)
+                    else -> {
+                        val instantDown = if (peer.downloadedBytes >= prev.downloadedBytes) {
+                            ((peer.downloadedBytes - prev.downloadedBytes) * 1000L) / elapsedMs
+                        } else {
+                            0L
+                        }
+                        val instantUp = if (peer.uploadedBytes >= prev.uploadedBytes) {
+                            ((peer.uploadedBytes - prev.uploadedBytes) * 1000L) / elapsedMs
+                        } else {
+                            0L
+                        }
+                        val smoothDown = smoothPeerSpeed(prev.smoothDownBps, instantDown)
+                        val smoothUp = smoothPeerSpeed(prev.smoothUpBps, instantUp)
+                        val updated = PeerSpeedSample(
+                            downloadedBytes = peer.downloadedBytes,
+                            uploadedBytes = peer.uploadedBytes,
+                            sampleMs = nowMs,
+                            smoothDownBps = smoothDown,
+                            smoothUpBps = smoothUp,
+                        )
+                        Triple(updated, smoothDown, smoothUp)
+                    }
+                }
+                nextSamples[peer.address] = sample
                 val code = peer.countryCode.ifEmpty { ipGeoRepository.cachedCode(peer.address) }
-                if (code == peer.countryCode) peer else peer.copy(countryCode = code)
+                peer.copy(
+                    countryCode = code,
+                    downloadSpeedBps = downSpeed,
+                    uploadSpeedBps = upSpeed,
+                )
+            }
+            if (rawPeers != null) {
+                lastPeerSamples = nextSamples
             }
             val pieceMap = piecesDeferred.await()
             _uiState.update { state ->
@@ -323,7 +399,25 @@ class MagnetViewModel(
         _uiState.update { it.copy(toastMessage = null) }
     }
 
+    private data class PeerSpeedSample(
+        val downloadedBytes: Long,
+        val uploadedBytes: Long,
+        val sampleMs: Long,
+        val smoothDownBps: Long,
+        val smoothUpBps: Long,
+    )
+
+    private fun smoothPeerSpeed(prevBps: Long, instantBps: Long): Long {
+        if (prevBps <= 0L) return instantBps
+        val smoothed = (prevBps * (1.0 - PEER_SPEED_EMA_ALPHA) + instantBps * PEER_SPEED_EMA_ALPHA).toLong()
+        return if (smoothed < PEER_SPEED_ZERO_THRESHOLD_BPS) 0L else smoothed
+    }
+
     private companion object {
-        const val AUTO_PROBE_COOLDOWN_MS = 30_000L
+        const val AUTO_PROBE_COOLDOWN_MS = 10_000L
+        const val MIN_PEER_SAMPLE_INTERVAL_MS = 500L
+        // 指数移动平均权重：兼顾响应速度与抑制 BT 分块突发抖动
+        const val PEER_SPEED_EMA_ALPHA = 0.45
+        const val PEER_SPEED_ZERO_THRESHOLD_BPS = 16L
     }
 }

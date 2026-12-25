@@ -1,6 +1,7 @@
 package top.phj233.magplay.ui.screens.player
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,8 +13,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -43,8 +49,17 @@ import top.yukonga.miuix.kmp.icon.symbol.Refresh
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
+private enum class PeerSortMode(val label: String) {
+    DOWN_SPEED("下载↓"),
+    UP_SPEED("上传↓"),
+    COMPLETION("完成率↓"),
+    TOTAL_DOWN("总下↓"),
+    TOTAL_UP("总上↓"),
+    PIECES("贡献↓"),
+}
+
 /**
- * qBittorrent 风格已连接节点（Peers）列表，展示客户端名、协议、IP 与上传/下载流量。
+ * qBittorrent 风格已连接节点（Peers）列表，展示实时上下行速率、提供分片占比、客户端与协议。
  */
 @Composable
 internal fun PlayerPeersTab(
@@ -58,7 +73,26 @@ internal fun PlayerPeersTab(
     val glassConfig = LocalGlassConfig.current
     val accent = MagPlayPalette.accent(isDark)
     val task = stream.task
-    val peers = stream.peers
+    val totalPieces = stream.pieceMap?.totalPieces ?: 0
+    var sortMode by remember { mutableStateOf(PeerSortMode.DOWN_SPEED) }
+    val sortedPeers = remember(stream.peers, sortMode) {
+        when (sortMode) {
+            PeerSortMode.DOWN_SPEED -> stream.peers.sortedWith(
+                compareByDescending<PeerInfo> { it.downloadSpeedBps }.thenByDescending { it.downloadedBytes },
+            )
+            PeerSortMode.UP_SPEED -> stream.peers.sortedWith(
+                compareByDescending<PeerInfo> { it.uploadSpeedBps }.thenByDescending { it.uploadedBytes },
+            )
+            PeerSortMode.COMPLETION -> stream.peers.sortedWith(
+                compareByDescending<PeerInfo> { it.completionProgress }.thenByDescending { it.downloadSpeedBps },
+            )
+            PeerSortMode.TOTAL_DOWN -> stream.peers.sortedByDescending { it.downloadedBytes }
+            PeerSortMode.TOTAL_UP -> stream.peers.sortedByDescending { it.uploadedBytes }
+            PeerSortMode.PIECES -> stream.peers.sortedWith(
+                compareByDescending<PeerInfo> { it.checkedPieces }.thenByDescending { it.downloadedBytes },
+            )
+        }
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxWidth(),
@@ -77,11 +111,11 @@ internal fun PlayerPeersTab(
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "活跃 ${task?.connectedPeers ?: peers.size} · 做种 ${task?.seeders ?: 0}",
+                            text = "活跃 ${task?.connectedPeers ?: sortedPeers.size} · 做种 ${task?.seeders ?: 0}",
                             style = MiuixTheme.textStyles.body2.copy(fontWeight = FontWeight.SemiBold),
                             color = MiuixTheme.colorScheme.onBackground,
                         )
@@ -89,6 +123,24 @@ internal fun PlayerPeersTab(
                             text = "连接中 ${task?.connectingPeers ?: 0} · 排队 ${task?.queuedPeers ?: 0} · 已发现 ${task?.totalPeers ?: 0}",
                             style = MiuixTheme.textStyles.footnote2,
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        )
+                    }
+                    // 轻点切换排序维度（下载/上传速度、累计流量、已提供分片）
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(accent.copy(alpha = 0.14f))
+                            .clickable {
+                                val entries = PeerSortMode.entries
+                                sortMode = entries[(sortMode.ordinal + 1) % entries.size]
+                                haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                            }
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                    ) {
+                        Text(
+                            text = sortMode.label,
+                            style = MiuixTheme.textStyles.footnote2.copy(fontWeight = FontWeight.SemiBold),
+                            color = accent,
                         )
                     }
                     GlassIconButton(
@@ -114,7 +166,7 @@ internal fun PlayerPeersTab(
             }
         }
 
-        if (peers.isEmpty()) {
+        if (sortedPeers.isEmpty()) {
             item {
                 GlassEmptyState(
                     icon = MiuixIcons.Symbol.Link.toImageVector(),
@@ -125,10 +177,11 @@ internal fun PlayerPeersTab(
             }
         } else {
             item {
+                val visible = sortedPeers.take(60)
                 GlassGroup(isDark = isDark) {
-                    peers.take(60).forEachIndexed { idx, peer ->
-                        PeerRow(peer = peer, isDark = isDark)
-                        if (idx < peers.take(60).lastIndex) GlassInsetDivider(isDark)
+                    visible.forEachIndexed { idx, peer ->
+                        PeerRow(peer = peer, totalPieces = totalPieces, isDark = isDark)
+                        if (idx < visible.lastIndex) GlassInsetDivider(isDark)
                     }
                 }
             }
@@ -139,6 +192,7 @@ internal fun PlayerPeersTab(
 @Composable
 private fun PeerRow(
     peer: PeerInfo,
+    totalPieces: Int,
     isDark: Boolean,
 ) {
     val accent = MagPlayPalette.accent(isDark)
@@ -177,7 +231,41 @@ private fun PeerRow(
                         color = accent,
                     )
                 }
+                if (peer.totalPieces > 0 || peer.isSeeder) {
+                    val pct = (peer.completionProgress * 100f).toInt().coerceIn(0, 100)
+                    val completionLabel = if (peer.isSeeder) "做种 100%" else "$pct%"
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(5.dp))
+                            .background(
+                                if (peer.isSeeder) {
+                                    MagPlayPalette.success(isDark).copy(alpha = 0.16f)
+                                } else {
+                                    badgeBg
+                                },
+                            )
+                            .padding(horizontal = 5.dp, vertical = 1.dp),
+                    ) {
+                        Text(
+                            text = completionLabel,
+                            style = MiuixTheme.textStyles.footnote2.copy(fontWeight = FontWeight.Medium),
+                            color = if (peer.isSeeder) {
+                                MagPlayPalette.success(isDark)
+                            } else {
+                                MiuixTheme.colorScheme.onBackground
+                            },
+                        )
+                    }
+                }
                 if (peer.checkedPieces > 0) {
+                    val pieceLabel = if (totalPieces > 0) {
+                        val pct = ((peer.checkedPieces.toFloat() / totalPieces.toFloat()) * 100f)
+                            .coerceIn(0f, 100f)
+                            .toInt()
+                        "已供 ${peer.checkedPieces}块($pct%)"
+                    } else {
+                        "已供 ${peer.checkedPieces} 块"
+                    }
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(5.dp))
@@ -185,7 +273,7 @@ private fun PeerRow(
                             .padding(horizontal = 5.dp, vertical = 1.dp),
                     ) {
                         Text(
-                            text = "${peer.checkedPieces} 块",
+                            text = pieceLabel,
                             style = MiuixTheme.textStyles.footnote2,
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         )
@@ -198,7 +286,7 @@ private fun PeerRow(
                 else -> peer.address
             }
             Text(
-                text = locationLabel,
+                text = "$locationLabel · 累计 ↓${FormatUtils.formatBytes(peer.downloadedBytes)} ↑${FormatUtils.formatBytes(peer.uploadedBytes)}",
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 style = MiuixTheme.textStyles.footnote2,
@@ -208,12 +296,16 @@ private fun PeerRow(
         Spacer(modifier = Modifier.width(8.dp))
         Column(horizontalAlignment = Alignment.End) {
             Text(
-                text = "↓ ${FormatUtils.formatBytes(peer.downloadedBytes)}",
+                text = "↓ ${FormatUtils.formatSpeed(peer.downloadSpeedBps)}",
                 style = MiuixTheme.textStyles.footnote2.copy(fontWeight = FontWeight.SemiBold),
-                color = MagPlayPalette.success(isDark),
+                color = if (peer.downloadSpeedBps > 0L) {
+                    MagPlayPalette.success(isDark)
+                } else {
+                    MiuixTheme.colorScheme.onSurfaceVariantSummary
+                },
             )
             Text(
-                text = "↑ ${FormatUtils.formatBytes(peer.uploadedBytes)}",
+                text = "↑ ${FormatUtils.formatSpeed(peer.uploadSpeedBps)}",
                 style = MiuixTheme.textStyles.footnote2,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             )

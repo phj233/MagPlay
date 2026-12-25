@@ -13,6 +13,7 @@ data class PlayerUiSnapshot(
     val durationMs: Long = 0L,
     val bufferedPositionMs: Long = 0L,
     val playbackSpeed: Float = 1f,
+    val errorMessage: String? = null,
 )
 
 /**
@@ -23,6 +24,7 @@ interface PlayerController {
     fun seekTo(positionMs: Long)
     fun seekBy(deltaMs: Long)
     fun setSpeed(speed: Float)
+    fun retry() {}
 }
 
 /**

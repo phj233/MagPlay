@@ -55,12 +55,14 @@ fun VideoPlayerScreen(
     isDark: Boolean,
     stream: ActiveStreamState,
     trackers: List<TrackerEntry>,
+    isProbingTrackers: Boolean,
     isFullscreen: Boolean,
     backdrop: Backdrop,
     pageBackdrop: Backdrop,
     contentPadding: PaddingValues,
     onToggleFullscreen: () -> Unit,
     onRefreshStats: () -> Unit,
+    onProbeTrackers: (infoHash: String, force: Boolean) -> Unit,
     onSaveProgress: (infoHash: String, fileIndex: Int, positionMs: Long, durationMs: Long) -> Unit,
     onReannounce: (String) -> Unit,
     onSelectVideo: (TorrentFileInfo) -> Unit,
@@ -129,6 +131,15 @@ fun VideoPlayerScreen(
         while (isActive) {
             onRefreshStats()
             delay(1.seconds)
+        }
+    }
+
+    // 停留在 Tracker Tab 时周期性实时探测各 Tracker 节点数（15s 间隔兼顾实时性与公共站点限频）
+    LaunchedEffect(stream.infoHash, selectedTab) {
+        if (selectedTab != 2) return@LaunchedEffect
+        while (isActive) {
+            onProbeTrackers(stream.infoHash, false)
+            delay(15.seconds)
         }
     }
 
@@ -245,6 +256,7 @@ fun VideoPlayerScreen(
                 2 -> PlayerTrackersTab(
                     isDark = isDark,
                     trackers = trackers,
+                    isProbing = isProbingTrackers,
                     backdrop = backdrop,
                     contentPadding = contentPadding,
                     onAddClick = { showAddTrackerSheet = true },
@@ -273,6 +285,9 @@ fun VideoPlayerScreen(
         backdrop = pageBackdrop,
         confirmIcon = MiuixIcons.Symbol.Add.toImageVector(),
         onDismiss = { showAddTrackerSheet = false },
-        onConfirm = onAddTrackers,
+        onConfirm = { raw ->
+            onAddTrackers(raw)
+            onProbeTrackers(stream.infoHash, true)
+        },
     )
 }

@@ -44,6 +44,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 internal fun PlayerTrackersTab(
     isDark: Boolean,
     trackers: List<TrackerEntry>,
+    isProbing: Boolean,
     backdrop: Backdrop,
     contentPadding: PaddingValues,
     onAddClick: () -> Unit,
@@ -58,7 +59,8 @@ internal fun PlayerTrackersTab(
     val glassStroke = GlassConfigPresets.resolveStroke(glassConfig, isDark)
     val accent = MagPlayPalette.accent(isDark)
     val enabledCount = trackers.count { it.enabled }
-    val summarySubtitle = formatTrackerSummarySubtitle(trackers, defaultText = "修改后可点击右侧重新汇报生效")
+    val baseSummary = formatTrackerSummarySubtitle(trackers, defaultText = "修改后自动探测并更新节点")
+    val summarySubtitle = if (isProbing) "$baseSummary · 探测中…" else baseSummary
 
     Column(
         modifier = Modifier
