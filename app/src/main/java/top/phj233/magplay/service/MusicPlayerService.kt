@@ -66,6 +66,7 @@ class MusicPlayerService : MediaSessionService() {
      * 处理播放控制动作
      */
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        super.onStartCommand(intent, flags, startId)
         when (intent?.action) {
             ACTION_PLAY -> player.play()
             ACTION_PAUSE -> player.pause()
@@ -150,6 +151,9 @@ class MusicPlayerService : MediaSessionService() {
                     Player.STATE_ENDED -> {
                         // 播放结束时保存状态
                         savePlaybackState()
+                    }
+                    else -> {
+
                     }
                 }
                 updateNotificationState()

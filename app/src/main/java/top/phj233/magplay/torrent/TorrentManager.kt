@@ -254,7 +254,7 @@ object TorrentManager {
         hasCalledOnReady = false
         val newMagnet = mergeTracker(URLDecoder.decode(magnetUrl, "UTF-8"), getTrackerList())
         Log.d("TorrentStream", "开始流式播放: $newMagnet, fileIndex: $fileIndex")
-        
+
         val session = torrentSession.createSession()
 
         val listener = object : AlertListener {
@@ -279,12 +279,33 @@ object TorrentManager {
                             if (th != null && th.isValid) {
                                 currentPlayingHandle = th
                                 currentPlayingFileIndex = fileIndex
-                                
                                 // 设置文件优先级
                                 val numFiles = th.torrentFile().files().numFiles()
                                 val priorities = Array(numFiles) { Priority.IGNORE }
                                 priorities[fileIndex] = Priority.DEFAULT
                                 th.prioritizeFiles(priorities)
+
+                                // 设置视频元信息pieces优先级
+                                val offsets = th.torrentFile().files().fileOffset(fileIndex)
+                                val size = th.torrentFile().files().fileSize(fileIndex)
+                                val pieceLength = th.torrentFile().pieceLength()
+
+                                // 假设元信息在视频文件的前 5 MB 数据内
+                                val metadataSize = 5 * 1024 * 1024L
+                                val metadataEndOffset = offsets + metadataSize
+                                val begin = offsets / pieceLength
+                                val metadataEnd = metadataEndOffset / pieceLength
+                                val end = (offsets + size + pieceLength - 1) / pieceLength
+
+                                // 优先下载元信息分片
+                                for (i in begin until metadataEnd) {
+                                    th.piecePriority(i.toInt(), Priority.TOP_PRIORITY) // 元信息最高优先级
+                                }
+
+                                // 设置文件其他分片的优先级为默认
+                                for (i in metadataEnd until end) {
+                                    th.piecePriority(i.toInt(), Priority.DEFAULT)
+                                }
 
                                 // 立即检查文件是否已经存在
                                 checkAndNotifyReady(th, fileIndex, th.status().progress(), onReady)
@@ -300,6 +321,7 @@ object TorrentManager {
         torrentSession.addListener(listener)
         session.download(newMagnet, getDownloadDirectory(), torrent_flags_t())
     }
+
 
     private fun checkAndNotifyReady(th: TorrentHandle, fileIndex: Int, progress: Float, onReady: (String) -> Unit) {
         if (!hasCalledOnReady && progress >= 0.05 && currentPlayingFileIndex == fileIndex) {

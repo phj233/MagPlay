@@ -8,3 +8,7 @@
 .externalNativeBuild
 .cxx
 local.properties
+# 签名配置
+sign.properties
+signing.properties
+*.keystore

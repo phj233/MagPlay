@@ -1,5 +1,6 @@
 package top.phj233.magplay.ui.screens.work.music_player
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -221,6 +222,7 @@ class MusicPlayerViewModel : ViewModel(), KoinComponent {
      * 
      * @param uri 音乐文件的 URI
      */
+    @SuppressLint("NewApi")
     fun addMusic(uri: Uri) {
         viewModelScope.launch {
             Log.d(TAG, "添加音乐: $uri")
@@ -535,19 +537,23 @@ class MusicPlayerViewModel : ViewModel(), KoinComponent {
      *
      * @param uri 音乐文件的 URI
      */
-    suspend fun getMusicMetadata(uri: Uri) {
+    fun getMusicMetadata(uri: Uri) {
         try {
-            MediaMetadataRetriever().use { retriever ->
+            MediaMetadataRetriever().let { retriever ->
                 retriever.setDataSource(context, uri)
                 
                 val bitrate = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_BITRATE)?.let {
                     "${it.toInt() / 1000} kbps"
                 } ?: "未知"
                 
-                val sampleRate = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_SAMPLERATE)?.let {
-                    "$it Hz"
-                } ?: "未知"
-                
+                val sampleRate = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_SAMPLERATE)?.let {
+                        "$it Hz"
+                    } ?: "未知"
+                } else {
+                    "未知"
+                }
+
                 val duration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.let {
                     val seconds = it.toLong() / 1000
                     val minutes = seconds / 60
@@ -555,9 +561,9 @@ class MusicPlayerViewModel : ViewModel(), KoinComponent {
                     "%02d:%02d".format(minutes, remainingSeconds)
                 } ?: "未知"
                 
-                val format = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_MIMETYPE)?.let {
-                    it.substringAfterLast("/").uppercase()
-                } ?: "未知"
+                val format = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_MIMETYPE)
+                    ?.substringAfterLast("/")?.uppercase()
+                    ?: "未知"
                 
                 val fileSize = context.contentResolver.openFileDescriptor(uri, "r")?.use { 
                     val size = it.statSize

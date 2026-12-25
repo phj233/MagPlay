@@ -1,3 +1,5 @@
+import java.util.*
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -6,10 +8,22 @@ plugins {
     alias(libs.plugins.compose.compiler)
 }
 
+val signProperties = Properties().apply {
+    val signFile = rootProject.file("signing.properties")
+    if (signFile.exists()) {
+        println("Found signing.properties at ${signFile.absolutePath}")
+        signFile.inputStream().use { stream ->
+            load(stream)
+        }
+        println("Loaded properties: ${this.propertyNames().toList()}")
+    } else {
+        println("signing.properties not found at ${signFile.absolutePath}")
+    }
+}
+
 android {
     namespace = "top.phj233.magplay"
     compileSdk = 35
-
 
     defaultConfig {
         applicationId = "top.phj233.magplay"
@@ -25,6 +39,16 @@ android {
         }
     }
 
+    android.applicationVariants.all {
+        val variant = this
+        variant.outputs
+            .map { it as com.android.build.gradle.internal.api.BaseVariantOutputImpl }
+            .forEach { output ->
+                val arch = output.filters.find { it.filterType == "ABI" }?.identifier ?: "universal"
+                val outputFileName = "MagPlay_v${variant.versionName}_${variant.buildType.name}_${arch}.apk"
+                output.outputFileName = outputFileName
+            }
+    }
 
     splits {
         abi {
@@ -32,6 +56,30 @@ android {
             reset()
             include("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
             isUniversalApk = true
+        }
+    }
+    signingConfigs {
+        create("release") {
+            val isGithubAction = System.getenv("GITHUB_ACTIONS") == "true"
+            println("isGithubAction: $isGithubAction")
+            if (isGithubAction) {
+                storeFile = file("release.keystore")
+                storePassword = System.getenv("SIGNING_STORE_PASSWORD")
+                keyAlias = System.getenv("SIGNING_KEY_ALIAS")
+                keyPassword = System.getenv("SIGNING_KEY_PASSWORD")
+            } else {
+                val keystorePath = signProperties.getProperty("storeFile")?.replace("\"", "") 
+                    ?: throw GradleException("storeFile not found in signing.properties")
+                println("Using keystore at: $keystorePath")
+                
+                storeFile = file(keystorePath)
+                storePassword = signProperties.getProperty("storePassword") 
+                    ?: throw GradleException("storePassword not found in signing.properties")
+                keyAlias = signProperties.getProperty("keyAlias")
+                    ?: throw GradleException("keyAlias not found in signing.properties")
+                keyPassword = signProperties.getProperty("keyPassword")
+                    ?: throw GradleException("keyPassword not found in signing.properties")
+            }
         }
     }
 
@@ -51,6 +99,7 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            signingConfig = signingConfigs.getByName("release")
         }
     }
     compileOptions {
@@ -79,7 +128,6 @@ android {
             useLegacyPackaging = true
         }
     }
-
 }
 
 dependencies {
