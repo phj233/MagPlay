@@ -1,0 +1,26 @@
+# 复合 Action：统一安装 JDK 与配置 Gradle 缓存
+name: Setup JVM and Gradle
+description: 安装 Temurin JDK、启用 Gradle 缓存并赋予 gradlew 执行权限
+
+inputs:
+  java-version:
+    description: JDK 主版本号
+    required: false
+    default: "21"
+
+runs:
+  using: composite
+  steps:
+    - name: 安装 JDK ${{ inputs.java-version }}
+      uses: actions/setup-java@v4
+      with:
+        distribution: "temurin"
+        java-version: ${{ inputs.java-version }}
+
+    - name: 配置 Gradle 缓存
+      uses: gradle/actions/setup-gradle@v4
+
+    - name: 授予 gradlew 执行权限（类 Unix）
+      if: runner.os != 'Windows'
+      shell: bash
+      run: chmod +x gradlew

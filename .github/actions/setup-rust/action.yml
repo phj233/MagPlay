@@ -1,0 +1,36 @@
+# 复合 Action：统一安装 Rust 工具链与配置 Cargo 缓存
+name: Setup Rust and Cargo Cache
+description: 安装指定版本 Rust 工具链（可选交叉编译目标）并启用 Swatinem/rust-cache
+
+inputs:
+  rust-version:
+    description: Rust 工具链版本
+    required: false
+    default: "1.96.0"
+  targets:
+    description: 逗号分隔的交叉编译目标（可选）
+    required: false
+    default: ""
+  cache-env-vars:
+    description: 纳入 rust-cache 缓存键的环境变量名（可选）
+    required: false
+    default: ""
+  workspace:
+    description: Cargo 工作空间路径
+    required: false
+    default: "native/magplay-torrent"
+
+runs:
+  using: composite
+  steps:
+    - name: 安装 Rust 工具链
+      uses: dtolnay/rust-toolchain@master
+      with:
+        toolchain: ${{ inputs.rust-version }}
+        targets: ${{ inputs.targets }}
+
+    - name: 缓存 Cargo 依赖与编译产物
+      uses: Swatinem/rust-cache@v2
+      with:
+        workspaces: ${{ inputs.workspace }}
+        env-vars: ${{ inputs.cache-env-vars }}

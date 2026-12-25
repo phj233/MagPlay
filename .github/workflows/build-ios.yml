@@ -1,0 +1,87 @@
+# 可复用工作流：在 macOS 上编译 iOS 静态库、Release 框架与未签名 IPA（供自签侧载）
+name: Build iOS
+
+on:
+  workflow_call:
+    inputs:
+      java-version:
+        type: string
+        default: "21"
+      rust-version:
+        type: string
+        default: "1.96.0"
+
+env:
+  CARGO_INCREMENTAL: "0"
+  RUSTFLAGS: "-C debuginfo=0"
+  # 与 Kotlin/Native 默认最低系统版本保持一致，防止 C 依赖与 Rust 链接目标错配
+  IPHONEOS_DEPLOYMENT_TARGET: "15.0"
+
+jobs:
+  ios-build:
+    name: iOS 构建与未签名 IPA 打包
+    runs-on: macos-latest
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 配置 JDK 与 Gradle 缓存
+        uses: ./.github/actions/setup-jvm
+        with:
+          java-version: ${{ inputs.java-version }}
+
+      - name: 配置 Rust 与 iOS 目标缓存
+        uses: ./.github/actions/setup-rust
+        with:
+          rust-version: ${{ inputs.rust-version }}
+          targets: aarch64-apple-ios,aarch64-apple-ios-sim,x86_64-apple-ios
+          # 将最低系统版本纳入缓存键，避免复用不同 Deployment Target 的 C 目标文件
+          cache-env-vars: IPHONEOS_DEPLOYMENT_TARGET
+
+      - name: 缓存 Kotlin/Native LLVM 工具链 (~/.konan)
+        uses: actions/cache@v4
+        with:
+          path: ~/.konan
+          key: konan-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('gradle/libs.versions.toml') }}
+          restore-keys: |
+            konan-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: 构建 iOS 静态库与 XCFramework
+        working-directory: native/magplay-torrent
+        run: |
+          chmod +x build-unix.sh
+          ./build-unix.sh ios
+
+      - name: 链接 iOS 真机 Release ComposeApp Framework
+        run: ./gradlew :composeApp:linkReleaseFrameworkIosArm64
+
+      - name: 生成 Xcode 工程并打包未签名 IPA
+        working-directory: iosApp
+        run: |
+          command -v xcodegen >/dev/null 2>&1 || brew install xcodegen
+          xcodegen generate
+          xcodebuild \
+            -project MagPlay.xcodeproj \
+            -scheme MagPlay \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+          APP_PATH="build/Build/Products/Release-iphoneos/MagPlay.app"
+          test -d "$APP_PATH"
+          rm -rf build/ipa-staging build/MagPlay-ios-arm64-unsigned.ipa
+          mkdir -p build/ipa-staging/Payload
+          cp -R "$APP_PATH" build/ipa-staging/Payload/
+          (cd build/ipa-staging && zip -qry ../MagPlay-ios-arm64-unsigned.ipa Payload)
+          ls -lh build/MagPlay-ios-arm64-unsigned.ipa
+
+      - name: 上传 iOS 未签名 IPA 产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: magplay-ios-ipa
+          path: iosApp/build/MagPlay-ios-arm64-unsigned.ipa

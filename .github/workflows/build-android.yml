@@ -1,0 +1,123 @@
+# 可复用工作流：交叉编译 Rust librqbit 原生库并构建 Android 多架构 APK
+name: Build Android
+
+on:
+  workflow_call:
+    inputs:
+      java-version:
+        type: string
+        default: "21"
+      rust-version:
+        type: string
+        default: "1.96.0"
+    secrets:
+      KEYSTORE:
+        required: false
+      SIGNING_KEY_ALIAS:
+        required: false
+      SIGNING_KEY_PASSWORD:
+        required: false
+      SIGNING_STORE_PASSWORD:
+        required: false
+
+env:
+  # CI 环境关闭增量编译以提升 rust-cache 命中率，同时关闭调试符号加速链接
+  CARGO_INCREMENTAL: "0"
+  RUSTFLAGS: "-C debuginfo=0"
+
+jobs:
+  android-build:
+    name: Android 交叉编译与打包
+    runs-on: ubuntu-latest
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 配置 JDK 与 Gradle 缓存
+        uses: ./.github/actions/setup-jvm
+        with:
+          java-version: ${{ inputs.java-version }}
+
+      - name: 解析 Android SDK 路径
+        id: android-sdk
+        run: echo "dir=${ANDROID_HOME:-$ANDROID_SDK_ROOT}" >> "$GITHUB_OUTPUT"
+
+      - name: 缓存 Android SDK 37.2、Build-Tools 与 NDK 30
+        id: android-sdk-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ steps.android-sdk.outputs.dir }}/platforms/android-37.2
+            ${{ steps.android-sdk.outputs.dir }}/build-tools/37.0.0
+            ${{ steps.android-sdk.outputs.dir }}/ndk/30.0.14904198
+          key: android-sdk-${{ runner.os }}-37.2-bt37.0.0-ndk30.0.14904198
+
+      - name: 安装目标平台 SDK 与 NDK 工具链
+        if: steps.android-sdk-cache.outputs.cache-hit != 'true'
+        run: |
+          # 直接使用镜像预装 cmdline-tools/latest，避免旧 Action 误装已废弃的 tools 包
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          [ -x "$SDKMANAGER" ] || SDKMANAGER="$(command -v sdkmanager)"
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          "$SDKMANAGER" "platforms;android-37.2" "build-tools;37.0.0" "ndk;30.0.14904198"
+
+      - name: 配置 Rust 与 Android 目标缓存
+        uses: ./.github/actions/setup-rust
+        with:
+          rust-version: ${{ inputs.rust-version }}
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android,i686-linux-android
+
+      - name: 交叉编译 Android 各架构 libmagplay_torrent.so
+        working-directory: native/magplay-torrent
+        run: |
+          TOOLCHAIN="$ANDROID_HOME/ndk/30.0.14904198/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          export PATH="$TOOLCHAIN:$PATH"
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$TOOLCHAIN/aarch64-linux-android26-clang"
+          export CARGO_TARGET_ARMV7_LINUX_ANDROIDEABI_LINKER="$TOOLCHAIN/armv7a-linux-androideabi26-clang"
+          export CARGO_TARGET_X86_64_LINUX_ANDROID_LINKER="$TOOLCHAIN/x86_64-linux-android26-clang"
+          export CARGO_TARGET_I686_LINUX_ANDROID_LINKER="$TOOLCHAIN/i686-linux-android26-clang"
+          export CC_aarch64_linux_android="$TOOLCHAIN/aarch64-linux-android26-clang"
+          export CC_armv7_linux_androideabi="$TOOLCHAIN/armv7a-linux-androideabi26-clang"
+          export CC_x86_64_linux_android="$TOOLCHAIN/x86_64-linux-android26-clang"
+          export CC_i686_linux_android="$TOOLCHAIN/i686-linux-android26-clang"
+          export AR_aarch64_linux_android="$TOOLCHAIN/llvm-ar"
+          export AR_armv7_linux_androideabi="$TOOLCHAIN/llvm-ar"
+          export AR_x86_64_linux_android="$TOOLCHAIN/llvm-ar"
+          export AR_i686_linux_android="$TOOLCHAIN/llvm-ar"
+
+          for target in aarch64-linux-android armv7-linux-androideabi x86_64-linux-android i686-linux-android; do
+            cargo build --release --target "$target"
+          done
+
+          mkdir -p ../../androidApp/src/main/jniLibs/{arm64-v8a,armeabi-v7a,x86_64,x86}
+          cp target/aarch64-linux-android/release/libmagplay_torrent.so ../../androidApp/src/main/jniLibs/arm64-v8a/
+          cp target/armv7-linux-androideabi/release/libmagplay_torrent.so ../../androidApp/src/main/jniLibs/armeabi-v7a/
+          cp target/x86_64-linux-android/release/libmagplay_torrent.so ../../androidApp/src/main/jniLibs/x86_64/
+          cp target/i686-linux-android/release/libmagplay_torrent.so ../../androidApp/src/main/jniLibs/x86/
+
+      - name: 解码签名密钥（非 PR 且已配置密钥时启用）
+        if: github.event_name != 'pull_request'
+        env:
+          ENCODED_KEYSTORE: ${{ secrets.KEYSTORE }}
+        run: |
+          if [ -n "$ENCODED_KEYSTORE" ]; then
+            printf '%s' "$ENCODED_KEYSTORE" | tr -d '[:space:]' | base64 -d > androidApp/release.keystore
+          fi
+
+      - name: 构建 Android APK
+        env:
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+        run: |
+          if [ -f androidApp/release.keystore ]; then
+            ./gradlew :androidApp:assembleRelease
+          else
+            ./gradlew :androidApp:assembleDebug
+          fi
+
+      - name: 上传 Android APK 产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: magplay-android-apk
+          path: androidApp/build/outputs/apk/**/*.apk

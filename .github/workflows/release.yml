@@ -1,0 +1,105 @@
+# 可复用工作流：汇总多平台产物、统一命名并发布 GitHub Release
+name: Publish Release
+
+on:
+  workflow_call:
+
+jobs:
+  publish:
+    name: 发布 GitHub Release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: 检出代码以读取更新日志
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: 下载全部构建产物
+        uses: actions/download-artifact@v4
+        with:
+          path: release-artifacts
+
+      - name: 统一分发产物命名为 MagPlay-v{version}
+        run: |
+          mkdir -p release-dist
+          PREFIX="MagPlay-${GITHUB_REF_NAME}"
+
+          find release-artifacts/magplay-android-apk -name '*.apk' -type f | while read -r f; do
+            base="$(basename "$f")"
+            abi="$(echo "$base" | sed -E 's/^androidApp-([^.]+)-(release|debug)\.apk$/\1/')"
+            if [ "$abi" = "$base" ]; then
+              cp "$f" "release-dist/${PREFIX}-${base}"
+            else
+              cp "$f" "release-dist/${PREFIX}-android-${abi}.apk"
+            fi
+          done
+
+          copy_first() {
+            local src_dir="$1" pattern="$2" dest_name="$3"
+            local found
+            found="$(find "$src_dir" -name "$pattern" -type f | head -n 1 || true)"
+            [ -n "$found" ] && cp "$found" "release-dist/${PREFIX}-${dest_name}" || true
+          }
+
+          copy_first "release-artifacts/magplay-desktop-Windows" "*.msi" "windows-x64.msi"
+          copy_first "release-artifacts/magplay-desktop-Linux"   "*.deb" "linux-x64.deb"
+          copy_first "release-artifacts/magplay-desktop-macOS"   "*.dmg" "macos-arm64.dmg"
+          copy_first "release-artifacts/magplay-ios-ipa"         "*.ipa" "ios-arm64-unsigned.ipa"
+
+          ls -lh release-dist
+
+      - name: 生成现代格式 Release 说明
+        id: notes
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          SECTION=""
+          if [ -f CHANGELOG.md ]; then
+            SECTION="$(awk -v tag="## [${TAG}]" '
+              index($0, tag) == 1 { capture=1; next }
+              capture && /^## \[/ { exit }
+              capture { print }
+            ' CHANGELOG.md)"
+          fi
+
+          if [ -n "$SECTION" ]; then
+            {
+              printf '%s\n\n' "$SECTION"
+              echo "---"
+              echo "### 📦 安装包说明"
+              echo "| 平台 | 推荐文件 |"
+              echo "| --- | --- |"
+              echo "| Android (主流手机) | \`MagPlay-${TAG}-android-arm64-v8a.apk\` |"
+              echo "| Android (通用兜底) | \`MagPlay-${TAG}-android-universal.apk\` |"
+              echo "| Windows (x64) | \`MagPlay-${TAG}-windows-x64.msi\` |"
+              echo "| Linux (x64) | \`MagPlay-${TAG}-linux-x64.deb\` |"
+              echo "| macOS (Apple Silicon) | \`MagPlay-${TAG}-macos-arm64.dmg\` |"
+              echo "| iOS (未签名侧载包) | \`MagPlay-${TAG}-ios-arm64-unsigned.ipa\`（需自签侧载） |"
+              echo ""
+              prev_tag="$(git tag --sort=-v:refname | grep -v "^${TAG}$" | head -n 1 || true)"
+              if [ -n "$prev_tag" ]; then
+                echo "**完整变更对比**：https://github.com/${GITHUB_REPOSITORY}/compare/${prev_tag}...${TAG}"
+              fi
+            } > release-notes.md
+            echo "has_notes=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_notes=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: 创建 Release 并挂载产物（优先使用 CHANGELOG）
+        if: steps.notes.outputs.has_notes == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          name: "MagPlay ${GITHUB_REF_NAME}"
+          body_path: release-notes.md
+          generate_release_notes: false
+          files: release-dist/*
+
+      - name: 创建 Release 并挂载产物（自动分类兜底）
+        if: steps.notes.outputs.has_notes != 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          name: "MagPlay ${GITHUB_REF_NAME}"
+          generate_release_notes: true
+          files: release-dist/*

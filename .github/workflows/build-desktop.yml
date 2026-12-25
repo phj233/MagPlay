@@ -1,0 +1,71 @@
+# 可复用工作流：Desktop 三端（Linux / Windows / macOS）原生库与安装包构建
+name: Build Desktop
+
+on:
+  workflow_call:
+    inputs:
+      java-version:
+        type: string
+        default: "21"
+      rust-version:
+        type: string
+        default: "1.96.0"
+
+env:
+  CARGO_INCREMENTAL: "0"
+  RUSTFLAGS: "-C debuginfo=0"
+
+jobs:
+  desktop-build:
+    name: Desktop 构建 (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ ubuntu-latest, windows-latest, macos-latest ]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 配置 JDK 与 Gradle 缓存
+        uses: ./.github/actions/setup-jvm
+        with:
+          java-version: ${{ inputs.java-version }}
+
+      - name: 配置 Rust 与 Cargo 缓存
+        uses: ./.github/actions/setup-rust
+        with:
+          rust-version: ${{ inputs.rust-version }}
+
+      - name: 编译当前平台 Desktop 原生引擎库
+        working-directory: native/magplay-torrent
+        run: cargo build --release
+
+      - name: 打包 Desktop 应用分发产物
+        shell: bash
+        run: |
+          case "$RUNNER_OS" in
+            Linux) ./gradlew :composeApp:packageDeb ;;
+            macOS) ./gradlew :composeApp:packageDmg ;;
+            *)     ./gradlew.bat :composeApp:packageMsi ;;
+          esac
+
+      - name: 输出 Windows jpackage 失败日志
+        if: failure() && runner.os == 'Windows'
+        shell: bash
+        run: |
+          for f in composeApp/build/compose/logs/packageMsi/*; do
+            if [ -f "$f" ]; then
+              echo "=== $f ==="
+              cat "$f"
+            fi
+          done
+
+      - name: 上传 Desktop 安装包与原生库
+        uses: actions/upload-artifact@v4
+        with:
+          name: magplay-desktop-${{ runner.os }}
+          path: |
+            composeApp/build/compose/binaries/main/**/*
+            native/magplay-torrent/target/release/libmagplay_torrent.*
+            native/magplay-torrent/target/release/magplay_torrent.dll
