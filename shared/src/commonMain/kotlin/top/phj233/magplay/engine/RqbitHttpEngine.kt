@@ -15,6 +15,7 @@ import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -55,6 +56,7 @@ class RqbitHttpEngine(
             withContext(Dispatchers.Default) {
                 runCatching {
                     val normalized = TrackerNormalizer.normalize(trackers)
+                    val (clientName, peerPrefix) = config.resolveClientIdentity()
                     val configDto = NativeEngineConfig(
                         peerLimit = config.peerLimit.takeIf { it > 0 },
                         maxRequestWindow = config.maxRequestWindow.takeIf { it > 0 },
@@ -70,6 +72,14 @@ class RqbitHttpEngine(
                         ipv4Only = config.ipv4Only,
                         listenPort = config.listenPort.takeIf { it in 1024..65535 },
                         connectTimeoutSec = config.connectTimeoutSec.takeIf { it > 0 },
+                        clientNameAndVersion = clientName,
+                        peerIdPrefix = peerPrefix,
+                        blocklistUrl = config.blocklistUrl.trim().takeIf {
+                            it.startsWith("http://", ignoreCase = true) || it.startsWith("https://", ignoreCase = true)
+                        },
+                        allowlistUrl = config.allowlistUrl.trim().takeIf {
+                            it.startsWith("http://", ignoreCase = true) || it.startsWith("https://", ignoreCase = true)
+                        },
                     )
                     val raw = RqbitBridge.start(
                         downloadDir = downloadDir,
@@ -163,12 +173,25 @@ class RqbitHttpEngine(
             }
         }
         // 确保种子退出 PAUSED 状态并进入活跃下载（避免 ExoPlayer 首次打开即失败）
-        resumeTask(idOrHash).onFailure { err ->
-            val msg = err.message.orEmpty()
-            if (!msg.contains("already", ignoreCase = true) && !msg.contains("live", ignoreCase = true)) {
-                throw err
+        var lastResumeError: Throwable? = null
+        for (attempt in 0 until 3) {
+            val res = resumeTask(idOrHash)
+            if (res.isSuccess) {
+                lastResumeError = null
+                break
             }
+            val msg = res.exceptionOrNull()?.message.orEmpty()
+            if (msg.contains("already", ignoreCase = true) ||
+                msg.contains("live", ignoreCase = true) ||
+                msg.contains("initializing", ignoreCase = true)
+            ) {
+                lastResumeError = null
+                break
+            }
+            lastResumeError = res.exceptionOrNull()
+            if (attempt < 2) delay(400L)
         }
+        if (lastResumeError != null) throw lastResumeError
         val task = details.toDomain(magnetLink = merged)
         // 使用 infoHash 作为流地址标识，避免重新汇报刷新会话 ID 后流地址失效
         task to streamUrlFor(task.infoHash, fileIndex)
@@ -238,6 +261,9 @@ class RqbitHttpEngine(
                 uploadedBytes = detail.counters.uploadedBytes,
                 checkedPieces = detail.counters.checkedPieces,
                 errors = detail.counters.errors,
+                isSeeder = detail.isSeeder,
+                havePieces = detail.havePieces,
+                totalPieces = detail.totalPieces,
             )
         }.sortedByDescending { it.downloadedBytes + it.uploadedBytes }
     }

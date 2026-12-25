@@ -11,8 +11,8 @@ data class EnginePerformanceConfig(
     val presetIndex: Int = 0,
     /** 单任务最大并发连接 Peer 数（0 = 引擎默认，16..256） */
     val peerLimit: Int = 128,
-    /** 单 Peer 最大流水线请求窗口（16..512，librqbit 默认 128；越小 Seek 越快） */
-    val maxRequestWindow: Int = 128,
+    /** 单 Peer 最大流水线请求窗口（16..512；越小 Seek 越快响应新分片，默认 64 兼顾边播与吞吐） */
+    val maxRequestWindow: Int = 64,
     /** Tokio 网络工作线程数（0 = 自动按 CPU 核心数，1..16） */
     val tokioWorkerThreads: Int = 0,
     /** 阻塞磁盘/校验线程池大小（0 = 引擎默认，1..32） */
@@ -37,6 +37,14 @@ data class EnginePerformanceConfig(
     val listenPort: Int = 0,
     /** 节点连接超时（秒，3..20，越小越快淘汰死节点） */
     val connectTimeoutSec: Int = 10,
+    /** 汇报给 Tracker/节点的客户端身份预设：0=默认(rqbit), 1=qBittorrent, 2=Transmission, 3=BitComet, 4=Deluge, 5=自定义 */
+    val clientPresetIndex: Int = 0,
+    /** 自定义客户端名称（仅 clientPresetIndex == 5 时生效） */
+    val customClientName: String = "",
+    /** IP 黑名单订阅 URL（支持 P2P / CIDR / .gz，留空关闭） */
+    val blocklistUrl: String = "",
+    /** IP 白名单订阅 URL（可选，非空时仅允许命中范围的节点连接） */
+    val allowlistUrl: String = "",
 ) {
     /**
      * 判断需要重启引擎才能生效的结构性并发与协议参数是否一致。
@@ -53,10 +61,34 @@ data class EnginePerformanceConfig(
             enableUpnp == other.enableUpnp &&
             ipv4Only == other.ipv4Only &&
             listenPort == other.listenPort &&
-            connectTimeoutSec == other.connectTimeoutSec
+            connectTimeoutSec == other.connectTimeoutSec &&
+            clientPresetIndex == other.clientPresetIndex &&
+            customClientName == other.customClientName &&
+            blocklistUrl == other.blocklistUrl &&
+            allowlistUrl == other.allowlistUrl
+
+    /**
+     * 解析发送给 Tracker/Peer 的客户端名与 Azureus 风格 8 字节 Peer ID 前缀。
+     */
+    fun resolveClientIdentity(): Pair<String?, String?> = when (clientPresetIndex) {
+        1 -> "qBittorrent/5.0.4" to "-qB5040-"
+        2 -> "Transmission/4.0.6" to "-TR4060-"
+        3 -> "BitComet/2.09" to "-BC0209-"
+        4 -> "Deluge/2.1.1" to "-DE211s-"
+        5 -> customClientName.trim().takeIf { it.isNotEmpty() } to null
+        else -> null to null
+    }
 
     companion object {
         val presetNames: List<String> = listOf("均衡（默认）", "极速下载", "边播低延迟", "省电轻量", "自定义")
+        val clientPresetNames: List<String> = listOf(
+            "rqbit 9.1.0（默认）",
+            "qBittorrent/5.0.4",
+            "Transmission/4.0.6",
+            "BitComet/2.09",
+            "Deluge/2.1.1",
+            "自定义",
+        )
 
         fun fromPreset(index: Int, current: EnginePerformanceConfig = EnginePerformanceConfig()): EnginePerformanceConfig =
             when (index) {
@@ -77,7 +109,7 @@ data class EnginePerformanceConfig(
                 2 -> current.copy(
                     presetIndex = 2,
                     peerLimit = 128,
-                    maxRequestWindow = 64,
+                    maxRequestWindow = 32,
                     tokioWorkerThreads = 0,
                     blockingWorkerThreads = 8,
                     concurrentInitLimit = 3,
@@ -103,7 +135,7 @@ data class EnginePerformanceConfig(
                 else -> current.copy(
                     presetIndex = 0,
                     peerLimit = 128,
-                    maxRequestWindow = 128,
+                    maxRequestWindow = 64,
                     tokioWorkerThreads = 0,
                     blockingWorkerThreads = 0,
                     concurrentInitLimit = 3,

@@ -1,6 +1,6 @@
 [package]
 name = "magplay-torrent"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 license-file = "../../LICENSE"
 
@@ -14,6 +14,7 @@ axum = "0.8"
 jni = "0.21"
 librqbit = { version = "9.1.0", default-features = false, features = ["rust-tls", "http-api", "tracing-subscriber-utils"] }
 librqbit-dualstack-sockets = "0.7"
+librqbit-utp = "0.7"
 reqwest = { version = "0.13", default-features = false, features = ["rustls"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
@@ -25,9 +26,11 @@ url = "2.5"
 rustls-platform-verifier = "0.7"
 jni022 = { package = "jni", version = "0.22", default-features = false }
 
-# 修复 librqbit-dualstack-sockets 0.7.0 在 iOS 上误走 Linux bind_device 分支的上游缺陷
+# 修复 librqbit-dualstack-sockets 0.7.0 在 iOS 上误走 Linux bind_device 分支的上游缺陷，
+# 并对 librqbit 9.1.0 做最小化补丁（节点真实完成率 + 跳转主动发送 Cancel，详见 vendor/librqbit/MAGPLAY_PATCH.md）
 [patch.crates-io]
 librqbit-dualstack-sockets = { path = "vendor/librqbit-dualstack-sockets" }
+librqbit = { path = "vendor/librqbit" }
 
 # 调试构建只保留行号表以加速链接并减小产物；依赖库使用 -O2 保持运行时流式吞吐
 [profile.dev]

@@ -72,7 +72,25 @@ data class PeerInfo(
     val errors: Int,
     /** ISO 3166-1 两位国家/地区代码（如 "CN" / "US"），内网地址为 "LAN"，未解析为空 */
     val countryCode: String = "",
-)
+    /** 由两次轮询差值平滑计算的下载速度（字节/秒） */
+    val downloadSpeedBps: Long = 0L,
+    /** 由两次轮询差值平滑计算的上传速度（字节/秒） */
+    val uploadSpeedBps: Long = 0L,
+    /** 对端是否已完成整个种子（做种节点） */
+    val isSeeder: Boolean = false,
+    /** 对端 bitfield 中已持有的分片数 */
+    val havePieces: Int = 0,
+    /** 种子总分片数 */
+    val totalPieces: Int = 0,
+) {
+    /** 对端对当前种子的真实完成率（0..1） */
+    val completionProgress: Float
+        get() = when {
+            isSeeder -> 1f
+            totalPieces > 0 -> (havePieces.toFloat() / totalPieces.toFloat()).coerceIn(0f, 1f)
+            else -> 0f
+        }
+}
 
 /**
  * 种子分片（Piece）拥有位图与占比统计，供播放器分片分布图绘制使用。

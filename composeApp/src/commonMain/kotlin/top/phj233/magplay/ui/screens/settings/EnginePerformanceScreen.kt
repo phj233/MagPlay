@@ -273,6 +273,27 @@ fun EnginePerformanceScreen(
             }
         }
 
+        // 客户端身份标识（默认 rqbit 9.1.0，可切换常见客户端名与 Peer ID）
+        item {
+            EngineClientIdentitySection(
+                isDark = isDark,
+                config = config,
+                accent = accent,
+                pageBackdrop = pageBackdrop,
+                onUpdate = onUpdate,
+            )
+        }
+
+        // IP 过滤列表（对接 librqbit blocklist_url / allowlist_url）
+        item {
+            EngineIpFilterSection(
+                isDark = isDark,
+                config = config,
+                accent = accent,
+                onUpdate = onUpdate,
+            )
+        }
+
         // 并发连接参数（重启生效）
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -410,7 +431,7 @@ fun EnginePerformanceScreen(
 }
 
 @Composable
-private fun StatusTag(
+internal fun StatusTag(
     text: String,
     color: Color,
 ) {

@@ -55,6 +55,14 @@ pub struct EngineConfigDto {
     pub listen_port: Option<u16>,
     #[serde(default)]
     pub connect_timeout_sec: Option<u64>,
+    #[serde(default)]
+    pub client_name_and_version: Option<String>,
+    #[serde(default)]
+    pub peer_id_prefix: Option<String>,
+    #[serde(default)]
+    pub blocklist_url: Option<String>,
+    #[serde(default)]
+    pub allowlist_url: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]

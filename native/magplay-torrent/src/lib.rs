@@ -1,9 +1,10 @@
 pub mod model;
+pub mod storage_cache;
 pub mod tracker;
 
 use std::ffi::{CStr, CString, c_char};
 use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr};
-use std::num::NonZeroU32;
+use std::num::{NonZeroU32, NonZeroUsize};
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
@@ -16,16 +17,19 @@ use jni::sys::{jint, jstring};
 use librqbit::dht::DhtPersistenceConfig;
 use librqbit::http_api::{HttpApi, HttpApiOptions};
 use librqbit::limits::LimitsConfig;
+use librqbit::storage::StorageFactoryExt;
 use librqbit::{
     ConnectionOptions, DhtSessionConfig, ListenerMode, ListenerOptions, PeerConnectionOptions,
-    Session, SessionOptions, SessionPersistenceConfig,
+    Session, SessionOptions, SessionPersistenceConfig, generate_peer_id,
 };
 use librqbit_dualstack_sockets::TcpListener;
+use librqbit_utp::SocketOpts as UtpSocketOpts;
 use tokio::runtime::{Builder, Runtime};
 use tokio::sync::Mutex;
 use tokio::task::JoinHandle;
 
 use crate::model::{EngineConfigDto, EngineStartResult, RateLimitsDto, ReannounceRequest};
+use crate::storage_cache::CachedStorageFactory;
 use crate::tracker::{normalize_trackers, probe_trackers_only, reannounce_torrent};
 
 struct EngineInstance {
@@ -126,100 +130,157 @@ pub async fn start_engine(
     std::fs::create_dir_all(&output_dir)
         .with_context(|| format!("failed to create download dir: {download_dir}"))?;
 
-    let mut session_opts = SessionOptions::default();
     // 启用基于可写下载目录的 JSON 会话持久化、fastresume 与 DHT 路由表持久化，
     // 不依赖 $HOME 即可在 Android/Desktop/iOS 全平台热启动 DHT 并保留已下载分片。
     let persistence_dir = output_dir.join(".magplay_session");
     std::fs::create_dir_all(&persistence_dir)
         .with_context(|| format!("failed to create session dir: {}", persistence_dir.display()))?;
     let dht_state_file = persistence_dir.join("dht.json");
-    session_opts.persistence = Some(SessionPersistenceConfig::Json {
-        folder: Some(persistence_dir),
-    });
-    session_opts.fastresume = true;
     let enable_dht = config.enable_dht.unwrap_or(true);
     let enable_lsd = config.enable_lsd.unwrap_or(true);
     let enable_utp = config.enable_utp.unwrap_or(true);
     let enable_upnp = config.enable_upnp.unwrap_or(true);
     let ipv4_only = config.ipv4_only.unwrap_or(false);
     let listen_port = config.listen_port.filter(|&p| p >= 1024).unwrap_or(0);
-
-    session_opts.ipv4_only = ipv4_only;
-    session_opts.dht = if enable_dht {
-        Some(DhtSessionConfig {
-            bootstrap_addrs: Some(vec![
-                "dht.transmissionbt.com:6881".to_string(),
-                "dht.libtorrent.org:25401".to_string(),
-                "router.bittorrent.com:6881".to_string(),
-                "router.utorrent.com:6881".to_string(),
-                "dht.aelitis.com:6881".to_string(),
-                "router.silotis.us:6881".to_string(),
-            ]),
-            persistence: Some(DhtPersistenceConfig {
-                config_filename: Some(dht_state_file),
-                ..Default::default()
-            }),
-            port: None,
-        })
-    } else {
-        None
-    };
     let listen_addr: SocketAddr = if ipv4_only {
         (Ipv4Addr::UNSPECIFIED, listen_port).into()
     } else {
         (Ipv6Addr::UNSPECIFIED, listen_port).into()
     };
-    // 默认开启双栈 TCP + uTP 监听与 UPnP 映射，提升穿透能力与入站可连接性
-    session_opts.listen = Some(ListenerOptions {
-        mode: if enable_utp {
-            ListenerMode::TcpAndUtp
-        } else {
-            ListenerMode::TcpOnly
-        },
-        listen_addr,
-        enable_upnp_port_forwarding: enable_upnp,
-        ipv4_only,
-        ..Default::default()
-    });
-    session_opts.disable_local_service_discovery = !enable_lsd;
-    session_opts.trackers = normalize_trackers(&trackers)
-        .into_iter()
-        .filter_map(|s| url::Url::parse(&s).ok())
-        .collect();
-
-    // 注入用户配置的并发连接、请求窗口、超时、阻塞线程与初始化并发上限
-    session_opts.peer_limit = config.peer_limit.filter(|&v| v > 0).map(|v| v.clamp(8, 512));
-    session_opts.runtime_worker_threads = config
-        .blocking_worker_threads
-        .filter(|&v| v > 0)
-        .map(|v| v.clamp(1, 64));
-    session_opts.concurrent_init_limit = config
-        .concurrent_init_limit
-        .filter(|&v| v > 0)
-        .map(|v| v.clamp(1, 32));
-    session_opts.ratelimits = LimitsConfig {
-        download_bps: to_nonzero_bps(config.download_bps),
-        upload_bps: to_nonzero_bps(config.upload_bps),
-    };
+    let peer_limit = config.peer_limit.filter(|&v| v > 0).map(|v| v.clamp(8, 512));
     let max_window = config.max_request_window.filter(|&v| v > 0).map(|v| v.clamp(16, 1024));
     let connect_timeout = config
         .connect_timeout_sec
         .filter(|&v| v > 0)
         .map(|v| Duration::from_secs(v.clamp(3, 30)));
-    if max_window.is_some() || connect_timeout.is_some() {
+
+    let blocklist_url = config
+        .blocklist_url
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| s.starts_with("http://") || s.starts_with("https://"))
+        .map(str::to_string);
+    let allowlist_url = config
+        .allowlist_url
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| s.starts_with("http://") || s.starts_with("https://"))
+        .map(str::to_string);
+    let has_ip_lists = blocklist_url.is_some() || allowlist_url.is_some();
+
+    let build_opts = |include_ip_lists: bool| -> SessionOptions {
+        let mut session_opts = SessionOptions::default();
+        session_opts.persistence = Some(SessionPersistenceConfig::Json {
+            folder: Some(persistence_dir.clone()),
+        });
+        session_opts.default_storage_factory = Some(CachedStorageFactory::default().boxed());
+        session_opts.fastresume = true;
+        session_opts.ipv4_only = ipv4_only;
+        session_opts.dht = if enable_dht {
+            Some(DhtSessionConfig {
+                bootstrap_addrs: Some(vec![
+                    "dht.transmissionbt.com:6881".to_string(),
+                    "dht.libtorrent.org:25401".to_string(),
+                    "router.bittorrent.com:6881".to_string(),
+                    "router.utorrent.com:6881".to_string(),
+                    "dht.aelitis.com:6881".to_string(),
+                    "router.silotis.us:6881".to_string(),
+                ]),
+                persistence: Some(DhtPersistenceConfig {
+                    config_filename: Some(dht_state_file.clone()),
+                    ..Default::default()
+                }),
+                port: None,
+            })
+        } else {
+            None
+        };
+        let utp_opts = enable_utp.then(|| UtpSocketOpts {
+            disable_nagle: true,
+            vsock_tx_bufsize_bytes_initial: NonZeroUsize::new(128 * 1024),
+            max_live_vsocks: peer_limit.and_then(|v| NonZeroUsize::new(v.clamp(64, 512))),
+            dont_wait_for_lastack: true,
+            ..Default::default()
+        });
+        session_opts.listen = Some(ListenerOptions {
+            mode: if enable_utp {
+                ListenerMode::TcpAndUtp
+            } else {
+                ListenerMode::TcpOnly
+            },
+            listen_addr,
+            enable_upnp_port_forwarding: enable_upnp,
+            utp_opts,
+            ipv4_only,
+            ..Default::default()
+        });
+        session_opts.disable_local_service_discovery = !enable_lsd;
+        // 允许用户切换常见客户端标识与 Azureus 风格 Peer ID 前缀以改善部分 Tracker/Peer 兼容性
+        if let Some(name) = config
+            .client_name_and_version
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            session_opts.client_name_and_version = Some(name.to_string());
+        }
+        if let Some(prefix) = config
+            .peer_id_prefix
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| s.len() == 8)
+        {
+            session_opts.peer_id = Some(generate_peer_id(prefix.as_bytes()));
+        }
+        session_opts.trackers = normalize_trackers(&trackers)
+            .into_iter()
+            .filter_map(|s| url::Url::parse(&s).ok())
+            .collect();
+        session_opts.peer_limit = peer_limit;
+        session_opts.runtime_worker_threads = config
+            .blocking_worker_threads
+            .filter(|&v| v > 0)
+            .map(|v| v.clamp(1, 64));
+        session_opts.concurrent_init_limit = config
+            .concurrent_init_limit
+            .filter(|&v| v > 0)
+            .map(|v| v.clamp(1, 32));
+        session_opts.ratelimits = LimitsConfig {
+            download_bps: to_nonzero_bps(config.download_bps),
+            upload_bps: to_nonzero_bps(config.upload_bps),
+        };
+        // 适当放宽读写超时避免移动网络瞬时抖动断开高速做种节点，并缩短保活间隔维持 NAT 映射
         session_opts.connect = Some(ConnectionOptions {
             peer_opts: Some(PeerConnectionOptions {
                 max_request_window: max_window,
                 connect_timeout,
-                ..Default::default()
+                read_write_timeout: Some(Duration::from_secs(20)),
+                keep_alive_interval: Some(Duration::from_secs(60)),
             }),
             ..Default::default()
         });
-    }
+        if include_ip_lists {
+            session_opts.blocklist_url = blocklist_url.clone();
+            session_opts.allowlist_url = allowlist_url.clone();
+        }
+        session_opts
+    };
 
-    let session = Session::new_with_opts(output_dir, session_opts)
-        .await
-        .context("failed to create librqbit session")?;
+    let session = match Session::new_with_opts(output_dir.clone(), build_opts(true)).await {
+        Ok(s) => s,
+        Err(err) if has_ip_lists => {
+            let msg = format!("{err:#}");
+            if msg.contains("blocklist") || msg.contains("allowlist") {
+                // IP 过滤列表地址不可达时降级跳过，避免离线或死链阻塞整个引擎启动
+                Session::new_with_opts(output_dir, build_opts(false))
+                    .await
+                    .context("failed to create librqbit session without ip lists")?
+            } else {
+                return Err(err).context("failed to create librqbit session");
+            }
+        }
+        Err(err) => return Err(err).context("failed to create librqbit session"),
+    };
 
     let listener = TcpListener::bind_tcp(
         "127.0.0.1:0".parse::<SocketAddr>()?,

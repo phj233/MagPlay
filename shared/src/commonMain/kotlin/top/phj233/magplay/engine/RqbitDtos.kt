@@ -26,6 +26,10 @@ internal data class NativeEngineConfig(
     @SerialName("ipv4_only") val ipv4Only: Boolean? = null,
     @SerialName("listen_port") val listenPort: Int? = null,
     @SerialName("connect_timeout_sec") val connectTimeoutSec: Int? = null,
+    @SerialName("client_name_and_version") val clientNameAndVersion: String? = null,
+    @SerialName("peer_id_prefix") val peerIdPrefix: String? = null,
+    @SerialName("blocklist_url") val blocklistUrl: String? = null,
+    @SerialName("allowlist_url") val allowlistUrl: String? = null,
 )
 
 @Serializable
@@ -142,6 +146,9 @@ internal data class RqbitPeerDetail(
     val state: String = "",
     @SerialName("conn_kind") val connKind: String = "",
     @SerialName("client_name") val clientName: String? = null,
+    @SerialName("is_seeder") val isSeeder: Boolean = false,
+    @SerialName("have_pieces") val havePieces: Int = 0,
+    @SerialName("total_pieces") val totalPieces: Int = 0,
     val counters: RqbitPeerCounters = RqbitPeerCounters(),
 )
 
