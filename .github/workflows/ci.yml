@@ -221,6 +221,9 @@ jobs:
     name: iOS 框架交叉编译
     needs: shared-tests
     runs-on: macos-latest
+    env:
+      # 与 Kotlin/Native 默认最低系统版本保持一致，防止 C 依赖与 Rust 链接目标错配
+      IPHONEOS_DEPLOYMENT_TARGET: "15.0"
     steps:
       - name: 检出代码
         uses: actions/checkout@v4
@@ -244,6 +247,8 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: native/magplay-torrent
+          # 将最低系统版本纳入缓存键，避免复用旧版 Xcode 按 26.5 编译的 C 目标文件
+          env-vars: IPHONEOS_DEPLOYMENT_TARGET
 
       - name: 构建 iOS 静态库与 XCFramework
         working-directory: native/magplay-torrent

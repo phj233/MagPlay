@@ -29,11 +29,19 @@ kotlin {
         iosArm64(),
         iosSimulatorArm64(),
     ).forEach { target ->
+        // 原生静态库按架构存放：真机直接用 Cargo 产物，模拟器使用 lipo 合并后的通用静态库
+        val nativeLibraryDir = when (target.name) {
+            "iosArm64" -> rootProject.file("native/magplay-torrent/target/aarch64-apple-ios/release")
+            "iosSimulatorArm64" -> rootProject.file("native/magplay-torrent/build/ios-sim")
+            else -> error("未配置 ${target.name} 的 magplay_torrent 静态库目录")
+        }
         target.compilations.getByName("main") {
             cinterops {
                 create("magplay_torrent") {
                     definitionFile.set(project.file("src/nativeInterop/cinterop/magplay_torrent.def"))
                     includeDirs(rootProject.file("native/magplay-torrent/include"))
+                    // cinterop 需按其目标架构找到静态库，才能把库内嵌进生成的 klib
+                    extraOpts("-libraryPath", nativeLibraryDir.absolutePath)
                 }
             }
         }

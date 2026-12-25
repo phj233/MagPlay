@@ -4,6 +4,11 @@
 jobs = 16
 pipelining = true
 
+# iOS 的 Rust 链接目标与 C 依赖（aws-lc-sys 等）必须使用同一最低系统版本，
+# 与 Kotlin/Native 2.5 的默认值 15.0 对齐；否则新版 Xcode 会生成对低版本不可见的 ___chkstk_darwin 引用。
+[env]
+IPHONEOS_DEPLOYMENT_TARGET = "15.0"
+
 [target.aarch64-linux-android]
 # NDK clang 默认使用 lld，这里显式声明以免回退
 rustflags = ["-C", "link-arg=-fuse-ld=lld"]
