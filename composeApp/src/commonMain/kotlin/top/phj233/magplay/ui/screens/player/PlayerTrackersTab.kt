@@ -4,9 +4,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -20,6 +25,7 @@ import top.phj233.magplay.ui.components.GlassGroup
 import top.phj233.magplay.ui.components.GlassInsetDivider
 import top.phj233.magplay.ui.components.PreferenceIcon
 import top.phj233.magplay.ui.components.TrackerRow
+import top.phj233.magplay.ui.components.formatTrackerSummarySubtitle
 import top.phj233.magplay.ui.theme.GlassConfigPresets
 import top.phj233.magplay.ui.theme.LocalGlassConfig
 import top.phj233.magplay.ui.theme.MagPlayPalette
@@ -52,99 +58,102 @@ internal fun PlayerTrackersTab(
     val glassStroke = GlassConfigPresets.resolveStroke(glassConfig, isDark)
     val accent = MagPlayPalette.accent(isDark)
     val enabledCount = trackers.count { it.enabled }
+    val summarySubtitle = formatTrackerSummarySubtitle(trackers, defaultText = "修改后可点击右侧重新汇报生效")
 
-    LazyColumn(
-        modifier = Modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(
-            start = 16.dp,
-            end = 16.dp,
-            bottom = contentPadding.calculateBottomPadding() + 28.dp,
-        ),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 16.dp),
     ) {
-        item {
-            GlassGroup(
-                isDark = isDark,
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        // 固定顶部汇总卡片，不随下方列表滚动
+        GlassGroup(
+            isDark = isDark,
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    PreferenceIcon(
-                        icon = MiuixIcons.Symbol.Link.toImageVector(),
-                        tint = accent,
+                PreferenceIcon(
+                    icon = MiuixIcons.Symbol.Link.toImageVector(),
+                    tint = accent,
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "已启用 $enabledCount / ${trackers.size}",
+                        style = MiuixTheme.textStyles.body2.copy(fontWeight = FontWeight.SemiBold),
+                        color = MiuixTheme.colorScheme.onBackground,
                     )
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "已启用 $enabledCount / ${trackers.size}",
-                            style = MiuixTheme.textStyles.body2.copy(fontWeight = FontWeight.SemiBold),
-                            color = MiuixTheme.colorScheme.onBackground,
-                        )
-                        Text(
-                            text = "修改后可点击右侧重新汇报生效",
-                            style = MiuixTheme.textStyles.footnote2,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        )
-                    }
-                    GlassIconButton(
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
-                            onAddClick()
-                        },
-                        backdrop = backdrop,
-                        style = glassStyle,
-                        material = glassMaterial,
-                        stroke = glassStroke,
-                        surfaceAlpha = glassConfig.surfaceAlpha,
-                        size = 38.dp,
-                    ) {
-                        Icon(
-                            imageVector = MiuixIcons.Symbol.Add.toImageVector(),
-                            contentDescription = "添加 Tracker",
-                            tint = accent,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                    GlassIconButton(
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
-                            onReannounce()
-                        },
-                        backdrop = backdrop,
-                        style = glassStyle,
-                        material = glassMaterial,
-                        stroke = glassStroke,
-                        surfaceAlpha = glassConfig.surfaceAlpha,
-                        size = 38.dp,
-                    ) {
-                        Icon(
-                            imageVector = MiuixIcons.Symbol.Refresh.toImageVector(),
-                            contentDescription = "重新汇报 Tracker",
-                            tint = MiuixTheme.colorScheme.onBackground,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
+                    Text(
+                        text = summarySubtitle,
+                        style = MiuixTheme.textStyles.footnote2,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    )
+                }
+                GlassIconButton(
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                        onAddClick()
+                    },
+                    backdrop = backdrop,
+                    style = glassStyle,
+                    material = glassMaterial,
+                    stroke = glassStroke,
+                    surfaceAlpha = glassConfig.surfaceAlpha,
+                    size = 38.dp,
+                ) {
+                    Icon(
+                        imageVector = MiuixIcons.Symbol.Add.toImageVector(),
+                        contentDescription = "添加 Tracker",
+                        tint = accent,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+                GlassIconButton(
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                        onReannounce()
+                    },
+                    backdrop = backdrop,
+                    style = glassStyle,
+                    material = glassMaterial,
+                    stroke = glassStroke,
+                    surfaceAlpha = glassConfig.surfaceAlpha,
+                    size = 38.dp,
+                ) {
+                    Icon(
+                        imageVector = MiuixIcons.Symbol.Refresh.toImageVector(),
+                        contentDescription = "重新汇报 Tracker",
+                        tint = MiuixTheme.colorScheme.onBackground,
+                        modifier = Modifier.size(18.dp),
+                    )
                 }
             }
         }
 
+        Spacer(modifier = Modifier.height(12.dp))
+
         if (trackers.isEmpty()) {
-            item {
-                GlassEmptyState(
-                    icon = MiuixIcons.Symbol.Link.toImageVector(),
-                    title = "暂无用户 Tracker",
-                    description = "点击右上角 + 添加自定义 Tracker 以加速节点发现。",
-                    isDark = isDark,
-                    actionText = "添加 Tracker",
-                    onAction = onAddClick,
-                )
-            }
+            GlassEmptyState(
+                icon = MiuixIcons.Symbol.Link.toImageVector(),
+                title = "暂无用户 Tracker",
+                description = "点击右上角 + 添加自定义 Tracker 以加速节点发现。",
+                isDark = isDark,
+                actionText = "添加 Tracker",
+                onAction = onAddClick,
+            )
         } else {
-            item {
-                GlassGroup(isDark = isDark) {
-                    trackers.forEachIndexed { idx, entry ->
+            GlassGroup(
+                isDark = isDark,
+                modifier = Modifier.weight(1f, fill = false),
+            ) {
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth(),
+                    // 底部留白放进列表内边距，避免外层裁切导致卡片下方出现大片空白
+                    contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding() + 16.dp),
+                ) {
+                    itemsIndexed(trackers, key = { _, item -> item.url }) { idx, entry ->
                         TrackerRow(
                             entry = entry,
                             backdrop = backdrop,

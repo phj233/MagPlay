@@ -70,6 +70,8 @@ data class PeerInfo(
     val uploadedBytes: Long,
     val checkedPieces: Int,
     val errors: Int,
+    /** ISO 3166-1 两位国家/地区代码（如 "CN" / "US"），内网地址为 "LAN"，未解析为空 */
+    val countryCode: String = "",
 )
 
 /**
@@ -113,4 +115,5 @@ data class ReannounceReport(
     val trackersChecked: Int = 0,
     val trackersSucceeded: Int = 0,
     val message: String = "",
+    val details: List<TrackerAnnounceStatus> = emptyList(),
 )

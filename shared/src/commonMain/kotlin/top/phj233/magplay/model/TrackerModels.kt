@@ -3,10 +3,28 @@ package top.phj233.magplay.model
 import kotlinx.serialization.Serializable
 
 @Serializable
+enum class TrackerStatus {
+    UNKNOWN,
+    WORKING,
+    FAILED,
+}
+
+@Serializable
 data class TrackerEntry(
     val url: String,
     val enabled: Boolean = true,
     val isBuiltIn: Boolean = false,
+    val status: TrackerStatus = TrackerStatus.UNKNOWN,
+    val lastPeers: Int = 0,
+    val lastError: String? = null,
+)
+
+@Serializable
+data class TrackerAnnounceStatus(
+    val url: String,
+    val ok: Boolean,
+    val peers: Int = 0,
+    val error: String? = null,
 )
 
 object DefaultTrackers {

@@ -8,7 +8,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.json.Json
 import top.phj233.magplay.model.DefaultTrackers
+import top.phj233.magplay.model.TrackerAnnounceStatus
 import top.phj233.magplay.model.TrackerEntry
+import top.phj233.magplay.model.TrackerStatus
 import top.phj233.magplay.util.TrackerNormalizer
 
 /**
@@ -41,6 +43,27 @@ class TrackerRepository(
 
     fun remove(url: String) {
         persist(_trackers.value.filterNot { it.url == url })
+    }
+
+    /**
+     * 写回各 Tracker 最近一次汇报的工作状态与返回节点数。
+     */
+    fun recordAnnounceResults(details: List<TrackerAnnounceStatus>) {
+        if (details.isEmpty()) return
+        val statusByUrl = details.associateBy { it.url.trim().lowercase() }
+        var changed = false
+        val updated = _trackers.value.map { entry ->
+            val result = statusByUrl[entry.url.trim().lowercase()] ?: return@map entry
+            changed = true
+            entry.copy(
+                status = if (result.ok) TrackerStatus.WORKING else TrackerStatus.FAILED,
+                lastPeers = if (result.ok) result.peers else 0,
+                lastError = if (result.ok) null else result.error?.takeIf { it.isNotBlank() },
+            )
+        }
+        if (changed) {
+            persist(updated)
+        }
     }
 
     fun resetDefaults() {
