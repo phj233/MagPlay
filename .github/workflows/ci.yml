@@ -65,7 +65,22 @@ jobs:
       - name: 配置 Gradle 缓存
         uses: gradle/actions/setup-gradle@v4
 
+      - name: 解析 Android SDK 路径
+        id: android-sdk
+        run: echo "dir=${ANDROID_HOME:-$ANDROID_SDK_ROOT}" >> "$GITHUB_OUTPUT"
+
+      - name: 缓存 Android SDK 37.2、Build-Tools 与 NDK 30
+        id: android-sdk-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ steps.android-sdk.outputs.dir }}/platforms/android-37.2
+            ${{ steps.android-sdk.outputs.dir }}/build-tools/37.0.0
+            ${{ steps.android-sdk.outputs.dir }}/ndk/30.0.14904198
+          key: android-sdk-${{ runner.os }}-37.2-bt37.0.0-ndk30.0.14904198
+
       - name: 安装目标平台 SDK 与 NDK 工具链
+        if: steps.android-sdk-cache.outputs.cache-hit != 'true'
         run: |
           # 直接使用 ubuntu 镜像预装的 cmdline-tools/latest，避免 setup-android@v3 因版本校验尝试安装已废弃的 tools 包
           SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
