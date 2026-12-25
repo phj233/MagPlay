@@ -43,7 +43,8 @@ pub async fn reannounce_torrent(
         .get(TorrentIdOrHash::Hash(hash))
         .with_context(|| format!("torrent not found: {info_hash_hex}"))?;
 
-    let was_paused = handle.is_paused();
+    val was_paused = handle.is_paused();
+    let preferred_id = Some(handle.id());
     let stats_before = handle.stats();
     let peers_before = stats_before
         .live
@@ -91,6 +92,7 @@ pub async fn reannounce_torrent(
         } else {
             Some(initial_peers)
         },
+        preferred_id,
         ..Default::default()
     };
 

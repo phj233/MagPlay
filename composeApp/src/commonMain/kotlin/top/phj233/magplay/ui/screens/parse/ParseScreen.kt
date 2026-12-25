@@ -127,6 +127,14 @@ fun ParseScreen(
                                     valueColor = MiuixTheme.colorScheme.primary,
                                 )
                             }
+                            val isManaged = info.infoHash.lowercase() in uiState.managedHashes
+                            if (!isManaged) {
+                                Text(
+                                    text = "开始下载或边下边播后可手动重新汇报 Tracker",
+                                    style = MiuixTheme.textStyles.footnote2,
+                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                )
+                            }
                             Row(
                                 modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -137,15 +145,17 @@ fun ParseScreen(
                                 ) {
                                     Text("全部下载")
                                 }
-                                GlassIconButton(
-                                    onClick = { onReannounce(info.infoHash) },
-                                    backdrop = backdrop,
-                                ) {
-                                    Icon(
-                                        imageVector = MiuixIcons.Symbol.Refresh.toImageVector(),
-                                        contentDescription = "重新汇报 Tracker",
-                                        tint = MiuixTheme.colorScheme.primary,
-                                    )
+                                if (isManaged) {
+                                    GlassIconButton(
+                                        onClick = { onReannounce(info.infoHash) },
+                                        backdrop = backdrop,
+                                    ) {
+                                        Icon(
+                                            imageVector = MiuixIcons.Symbol.Refresh.toImageVector(),
+                                            contentDescription = "重新汇报 Tracker",
+                                            tint = MiuixTheme.colorScheme.primary,
+                                        )
+                                    }
                                 }
                             }
                         }

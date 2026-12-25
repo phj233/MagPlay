@@ -30,6 +30,7 @@ data class MagnetUiState(
     val reannounceReport: ReannounceReport? = null,
     val isReannouncing: Boolean = false,
     val activeStream: ActiveStreamState? = null,
+    val managedHashes: Set<String> = emptySet(),
     val toastMessage: String? = null,
 )
 
@@ -79,6 +80,7 @@ class MagnetViewModel(
                 .onSuccess { (task, url) ->
                     _uiState.update {
                         it.copy(
+                            managedHashes = it.managedHashes + task.infoHash.lowercase(),
                             activeStream = ActiveStreamState(
                                 infoHash = task.infoHash,
                                 title = info.name,
@@ -105,7 +107,14 @@ class MagnetViewModel(
             }
             val targets = if (fileIndex != null) listOf(fileIndex) else emptyList()
             engine.startDownload(info.magnetLink, targets, trackerRepository.enabledUrls())
-                .onSuccess { _uiState.update { it.copy(toastMessage = "已加入下载队列") } }
+                .onSuccess { task ->
+                    _uiState.update {
+                        it.copy(
+                            managedHashes = it.managedHashes + task.infoHash.lowercase(),
+                            toastMessage = "已加入下载队列",
+                        )
+                    }
+                }
                 .onFailure { err -> _uiState.update { it.copy(toastMessage = err.message ?: "添加下载失败") } }
         }
     }

@@ -1,7 +1,6 @@
 package top.phj233.magplay.engine
 
 import io.ktor.client.HttpClient
-import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.parameter
 import io.ktor.client.request.post
@@ -95,9 +94,9 @@ class RqbitHttpEngine(
     ): Result<Pair<DownloadTask, String>> = runCatching {
         val merged = MagnetUriParser.mergeTrackers(magnetLink, extraTrackers)
         val added = addTorrent(merged, listOnly = false, onlyFiles = listOf(fileIndex))
-        val id = added.id?.toString() ?: added.details.infoHash
         val task = added.details.toDomain(magnetLink = merged)
-        task to streamUrlFor(id, fileIndex)
+        // 使用 infoHash 作为流地址标识，避免重新汇报刷新会话 ID 后流地址失效
+        task to streamUrlFor(task.infoHash, fileIndex)
     }
 
     override suspend fun startDownload(
@@ -142,7 +141,8 @@ class RqbitHttpEngine(
 
     override suspend fun deleteTask(idOrHash: String, deleteFiles: Boolean): Result<Unit> = runCatching {
         val path = if (deleteFiles) "$idOrHash/delete" else "$idOrHash/forget"
-        httpClient.delete("${requireBaseUrl()}/torrents/$path").bodyOrThrow()
+        // librqbit 9.1.0 的 forget / delete 路由均为 POST 方法
+        httpClient.post("${requireBaseUrl()}/torrents/$path").bodyOrThrow()
     }
 
     override suspend fun reannounce(
@@ -180,6 +180,7 @@ class RqbitHttpEngine(
         val base = requireBaseUrl()
         val response = httpClient.post("$base/torrents") {
             parameter("overwrite", true)
+            parameter("is_url", true)
             if (listOnly) parameter("list_only", true)
             if (!onlyFiles.isNullOrEmpty()) {
                 parameter("only_files", onlyFiles.joinToString(","))
