@@ -4,7 +4,6 @@ agp = "9.5.3"
 kotlin = "2.5.0"
 compose-multiplatform = "1.13.0"
 miuix = "0.9.5-rc06"
-miuix-glass-icons = "0.9.5-rc02"
 
 # Kotlinx 与网络/依赖注入
 coroutines = "1.11.0"
@@ -58,7 +57,6 @@ miuix-material = { module = "top.yukonga.miuix.kmp:miuix-material", version.ref 
 miuix-preference = { module = "top.yukonga.miuix.kmp:miuix-preference", version.ref = "miuix" }
 miuix-squircle = { module = "top.yukonga.miuix.kmp:miuix-squircle", version.ref = "miuix" }
 miuix-icons-symbol = { module = "top.yukonga.miuix.kmp:miuix-icons-symbol", version.ref = "miuix" }
-miuix-glass-icons = { module = "top.yukonga.miuix.kmp:miuix-glass-icons", version.ref = "miuix-glass-icons" }
 miuix-window = { module = "top.yukonga.miuix.kmp:miuix-window", version.ref = "miuix" }
 
 # Android 宿主与 Media3（HTTP Range 边下边播）

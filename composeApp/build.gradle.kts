@@ -20,6 +20,9 @@ kotlin {
             }
         }
         minSdk = 33
+        androidResources {
+            enable = true
+        }
     }
 
     jvm("desktop")
@@ -85,7 +88,13 @@ compose.desktop {
             targetFormats(TargetFormat.Msi, TargetFormat.Deb, TargetFormat.Dmg)
             packageName = "MagPlay"
             packageVersion = "1.0.0"
-            description = "跨平台磁力边下边播客户端"
+            description = "Cross-platform magnet streaming player"
+            windows {
+                msiPackageVersion = "0.1.0"
+            }
+            linux {
+                debPackageVersion = "0.1.0"
+            }
         }
     }
 }

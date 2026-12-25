@@ -65,11 +65,15 @@ jobs:
       - name: 配置 Gradle 缓存
         uses: gradle/actions/setup-gradle@v4
 
-      - name: 安装 Android SDK 37.2 与 NDK
-        uses: android-actions/setup-android@v3
       - name: 安装目标平台 SDK 与 NDK 工具链
         run: |
-          sdkmanager "platforms;android-37.2" "build-tools;37.0.0" "ndk;30.0.14904198"
+          # 直接使用 ubuntu 镜像预装的 cmdline-tools/latest，避免 setup-android@v3 因版本校验尝试安装已废弃的 tools 包
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            SDKMANAGER="$(command -v sdkmanager)"
+          fi
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          "$SDKMANAGER" "platforms;android-37.2" "build-tools;37.0.0" "ndk;30.0.14904198"
 
       - name: 安装 Rust 工具链与 Android 目标
         uses: dtolnay/rust-toolchain@master
@@ -192,6 +196,17 @@ jobs:
             ./gradlew.bat :composeApp:packageMsi
           fi
 
+      - name: 输出 Windows jpackage 失败日志
+        if: ${{ failure() && runner.os == 'Windows' }}
+        shell: bash
+        run: |
+          for f in composeApp/build/compose/logs/packageMsi/*; do
+            if [ -f "$f" ]; then
+              echo "=== $f ==="
+              cat "$f"
+            fi
+          done
+
       - name: 上传 Desktop 安装包与原生库
         uses: actions/upload-artifact@v4
         with:
@@ -223,7 +238,7 @@ jobs:
         uses: dtolnay/rust-toolchain@master
         with:
           toolchain: ${{ env.RUST_VERSION }}
-          targets: aarch64-apple-ios,aarch64-apple-ios-sim
+          targets: aarch64-apple-ios,aarch64-apple-ios-sim,x86_64-apple-ios
 
       - name: 缓存 Cargo 依赖与编译产物
         uses: Swatinem/rust-cache@v2
