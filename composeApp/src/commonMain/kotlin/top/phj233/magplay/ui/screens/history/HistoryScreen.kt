@@ -9,11 +9,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -52,6 +55,11 @@ fun HistoryScreen(
     var showAddDialog by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<MagnetHistory?>(null) }
     var pendingDelete by remember { mutableStateOf<MagnetHistory?>(null) }
+    val searchState = rememberTextFieldState(initialText = query)
+
+    LaunchedEffect(searchState) {
+        snapshotFlow { searchState.text.toString() }.collect(onQueryChange)
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -70,8 +78,7 @@ fun HistoryScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 GlassTextField(
-                    value = query,
-                    onValueChange = onQueryChange,
+                    state = searchState,
                     label = "搜索标题、备注或 Hash",
                     modifier = Modifier.weight(1f),
                 )
@@ -162,9 +169,9 @@ fun HistoryScreen(
     }
 
     if (showAddDialog) {
-        var title by remember { mutableStateOf("") }
-        var link by remember { mutableStateOf("") }
-        var note by remember { mutableStateOf("") }
+        val titleState = rememberTextFieldState()
+        val linkState = rememberTextFieldState()
+        val noteState = rememberTextFieldState()
         var err by remember { mutableStateOf<String?>(null) }
 
         GlassDialog(
@@ -174,16 +181,9 @@ fun HistoryScreen(
             onDismissRequest = { showAddDialog = false },
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                GlassTextField(value = title, onValueChange = { title = it }, label = "标题（可选）")
-                GlassTextField(
-                    value = link,
-                    onValueChange = {
-                        link = it
-                        err = null
-                    },
-                    label = "磁力链接 magnet:?...",
-                )
-                GlassTextField(value = note, onValueChange = { note = it }, label = "备注（可选）")
+                GlassTextField(state = titleState, label = "标题（可选）")
+                GlassTextField(state = linkState, label = "磁力链接 magnet:?...")
+                GlassTextField(state = noteState, label = "备注（可选）")
                 if (err != null) {
                     Text(err.orEmpty(), color = MiuixTheme.colorScheme.error, style = MiuixTheme.textStyles.footnote1)
                 }
@@ -193,7 +193,11 @@ fun HistoryScreen(
                     }
                     Button(
                         onClick = {
-                            onAddManual(title, link, note)
+                            onAddManual(
+                                titleState.text.toString(),
+                                linkState.text.toString(),
+                                noteState.text.toString(),
+                            )
                                 .onSuccess { showAddDialog = false }
                                 .onFailure { err = it.message ?: "链接无效" }
                         },
@@ -207,8 +211,8 @@ fun HistoryScreen(
     }
 
     editing?.let { entry ->
-        var title by remember(entry.id) { mutableStateOf(entry.title) }
-        var note by remember(entry.id) { mutableStateOf(entry.note) }
+        val titleState = rememberTextFieldState(initialText = entry.title)
+        val noteState = rememberTextFieldState(initialText = entry.note)
 
         GlassDialog(
             show = true,
@@ -217,15 +221,15 @@ fun HistoryScreen(
             onDismissRequest = { editing = null },
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                GlassTextField(value = title, onValueChange = { title = it }, label = "标题")
-                GlassTextField(value = note, onValueChange = { note = it }, label = "备注")
+                GlassTextField(state = titleState, label = "标题")
+                GlassTextField(state = noteState, label = "备注")
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                     Button(onClick = { editing = null }, modifier = Modifier.weight(1f)) {
                         Text("取消")
                     }
                     Button(
                         onClick = {
-                            onUpdateEntry(entry, title, note)
+                            onUpdateEntry(entry, titleState.text.toString(), noteState.text.toString())
                             editing = null
                         },
                         modifier = Modifier.weight(1f),

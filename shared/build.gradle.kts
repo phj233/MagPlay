@@ -7,6 +7,10 @@ plugins {
 kotlin {
     jvmToolchain(21)
 
+    compilerOptions {
+        freeCompilerArgs.add("-Xexpect-actual-classes")
+    }
+
     android {
         namespace = "top.phj233.magplay.shared"
         buildToolsVersion = "37.0.0"

@@ -86,10 +86,19 @@ jobs:
         working-directory: native/magplay-torrent
         run: |
           TOOLCHAIN="$ANDROID_HOME/ndk/30.0.14904198/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          export PATH="$TOOLCHAIN:$PATH"
           export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$TOOLCHAIN/aarch64-linux-android26-clang"
           export CARGO_TARGET_ARMV7_LINUX_ANDROIDEABI_LINKER="$TOOLCHAIN/armv7a-linux-androideabi26-clang"
           export CARGO_TARGET_X86_64_LINUX_ANDROID_LINKER="$TOOLCHAIN/x86_64-linux-android26-clang"
           export CARGO_TARGET_I686_LINUX_ANDROID_LINKER="$TOOLCHAIN/i686-linux-android26-clang"
+          export CC_aarch64_linux_android="$TOOLCHAIN/aarch64-linux-android26-clang"
+          export CC_armv7_linux_androideabi="$TOOLCHAIN/armv7a-linux-androideabi26-clang"
+          export CC_x86_64_linux_android="$TOOLCHAIN/x86_64-linux-android26-clang"
+          export CC_i686_linux_android="$TOOLCHAIN/i686-linux-android26-clang"
+          export AR_aarch64_linux_android="$TOOLCHAIN/llvm-ar"
+          export AR_armv7_linux_androideabi="$TOOLCHAIN/llvm-ar"
+          export AR_x86_64_linux_android="$TOOLCHAIN/llvm-ar"
+          export AR_i686_linux_android="$TOOLCHAIN/llvm-ar"
 
           cargo build --release --target aarch64-linux-android
           cargo build --release --target armv7-linux-androideabi

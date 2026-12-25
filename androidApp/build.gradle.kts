@@ -24,7 +24,7 @@ android {
 
     defaultConfig {
         applicationId = "top.phj233.magplay"
-        minSdk = 26
+        minSdk = 33
         targetSdk = 37
         versionCode = 2
         versionName = "2.0.0"
@@ -106,7 +106,7 @@ android {
 }
 
 dependencies {
-    implementation(projects.composeApp)
+    implementation(project(":composeApp"))
     implementation(libs.androidx.activity.compose)
     implementation(libs.koin.android)
 }

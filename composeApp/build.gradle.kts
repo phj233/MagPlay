@@ -19,7 +19,7 @@ kotlin {
                 minorApiLevel = 2
             }
         }
-        minSdk = 26
+        minSdk = 33
     }
 
     jvm("desktop")
@@ -31,7 +31,7 @@ kotlin {
         target.binaries.framework {
             baseName = "ComposeApp"
             isStatic = true
-            export(projects.shared)
+            export(project(":shared"))
         }
     }
 
@@ -39,7 +39,7 @@ kotlin {
 
     sourceSets {
         commonMain.dependencies {
-            api(projects.shared)
+            api(project(":shared"))
             implementation(libs.compose.runtime)
             implementation(libs.compose.foundation)
             implementation(libs.compose.ui)
@@ -71,7 +71,7 @@ kotlin {
             implementation(libs.media3.common)
         }
         named("desktopMain").dependencies {
-            implementation(compose.desktop.currentOs)
+            implementation(libs.compose.desktop.jvm)
             implementation(libs.miuix.window)
             implementation(libs.kotlinx.coroutines.swing)
         }

@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -20,7 +22,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -28,6 +29,7 @@ import top.phj233.magplay.model.MagnetHistory
 import top.phj233.magplay.ui.components.GlassEmptyState
 import top.phj233.magplay.ui.components.GlassSectionTitle
 import top.phj233.magplay.ui.components.LiquidGlassSectionCard
+import top.phj233.magplay.ui.platform.rememberClipboardReader
 import top.phj233.magplay.util.FormatUtils
 import top.phj233.magplay.util.MagnetUriParser
 import top.yukonga.miuix.kmp.basic.Button
@@ -51,14 +53,14 @@ fun HomeScreen(
     onParseMagnet: (String) -> Unit,
     onOpenHistory: () -> Unit,
 ) {
-    val clipboard = LocalClipboardManager.current
-    var input by remember { mutableStateOf("") }
+    val readClipboard = rememberClipboardReader()
+    val inputState = rememberTextFieldState()
     var clipboardCandidate by remember { mutableStateOf<String?>(null) }
     var inputError by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(autoDetectClipboard) {
         if (autoDetectClipboard) {
-            val text = clipboard.getText()?.text?.trim().orEmpty()
+            val text = readClipboard()
             if (MagnetUriParser.isMagnetLink(text)) {
                 clipboardCandidate = text
             }
@@ -121,11 +123,7 @@ fun HomeScreen(
                         color = MiuixTheme.colorScheme.onBackground,
                     )
                     GlassTextField(
-                        value = input,
-                        onValueChange = {
-                            input = it
-                            inputError = null
-                        },
+                        state = inputState,
                         label = "magnet:?xt=urn:btih:...",
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -143,9 +141,9 @@ fun HomeScreen(
                     ) {
                         GlassIconButton(
                             onClick = {
-                                val text = clipboard.getText()?.text?.trim().orEmpty()
+                                val text = readClipboard()
                                 if (text.isNotEmpty()) {
-                                    input = text
+                                    inputState.setTextAndPlaceCursorAtEnd(text)
                                     inputError = null
                                 }
                             },
@@ -159,8 +157,9 @@ fun HomeScreen(
                         }
                         Button(
                             onClick = {
-                                val candidate = input.trim()
+                                val candidate = inputState.text.toString().trim()
                                 if (MagnetUriParser.isMagnetLink(candidate)) {
+                                    inputError = null
                                     onParseMagnet(candidate)
                                 } else {
                                     inputError = "请输入以 magnet:? 开头的有效磁力链接"

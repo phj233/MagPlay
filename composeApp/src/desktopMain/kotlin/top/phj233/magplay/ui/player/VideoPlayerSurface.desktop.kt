@@ -13,8 +13,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import top.phj233.magplay.ui.components.LiquidGlassSectionCard
@@ -22,6 +20,8 @@ import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.awt.Desktop
+import java.awt.Toolkit
+import java.awt.datatransfer.StringSelection
 import java.net.URI
 
 @Composable
@@ -30,7 +30,6 @@ actual fun VideoPlayerSurface(
     title: String,
     modifier: Modifier,
 ) {
-    val clipboard = LocalClipboardManager.current
     var hint by remember { mutableStateOf("桌面端可通过 VLC / MPV 或系统播放器直连本地 Range 流") }
 
     LiquidGlassSectionCard(modifier = modifier) {
@@ -72,7 +71,10 @@ actual fun VideoPlayerSurface(
                 }
                 Button(
                     onClick = {
-                        clipboard.setText(AnnotatedString(streamUrl))
+                        Toolkit.getDefaultToolkit().systemClipboard.setContents(
+                            StringSelection(streamUrl),
+                            null,
+                        )
                         hint = "已复制流媒体地址，可粘贴到 VLC / MPV"
                     },
                     modifier = Modifier.weight(1f),

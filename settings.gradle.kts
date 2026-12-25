@@ -32,8 +32,6 @@ dependencyResolutionManagement {
     }
 }
 
-enableFeaturePreview("TYPESAFE_PROJECT_ACCESSORS")
-
 rootProject.name = "MagPlay"
 // 共享核心层（模型、工具、librqbit 引擎桥接、持久化仓库）
 include(":shared")

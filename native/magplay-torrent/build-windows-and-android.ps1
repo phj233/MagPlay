@@ -29,6 +29,7 @@ try {
             throw "未找到 Android NDK: $NdkPath"
         }
         $toolchainBin = "$NdkPath\toolchains\llvm\prebuilt\windows-x86_64\bin"
+        $env:PATH = "$toolchainBin;$env:PATH"
         $jniOut = Join-Path $PSScriptRoot "..\..\androidApp\src\main\jniLibs"
 
         $allTargets = @(
@@ -41,12 +42,24 @@ try {
 
         foreach ($t in $targets) {
             Write-Host "正在交叉编译 Android $($t.Abi) ($($t.Rust), $Profile)..."
-            $envName = "CARGO_TARGET_$($t.Rust.ToUpper().Replace('-', '_'))_LINKER"
-            Set-Item -Path "Env:$envName" -Value "$toolchainBin\$($t.Linker)"
+            $key = $t.Rust.ToUpper().Replace('-', '_')
+            $ccKey = $t.Rust.Replace('-', '_')
+            $clangPath = "$toolchainBin\$($t.Linker)"
+            Set-Item -Path "Env:CARGO_TARGET_${key}_LINKER" -Value $clangPath
+            Set-Item -Path "Env:CC_${ccKey}" -Value $clangPath
+            Set-Item -Path "Env:CXX_${ccKey}" -Value ($clangPath -replace 'clang\.cmd$', 'clang++.cmd')
+            Set-Item -Path "Env:AR_${ccKey}" -Value "$toolchainBin\llvm-ar.exe"
+            Set-Item -Path "Env:RANLIB_${ccKey}" -Value "$toolchainBin\llvm-ranlib.exe"
             cargo build @profileArgs --target $t.Rust
+            if ($LASTEXITCODE -ne 0) {
+                throw "交叉编译 $($t.Abi) 失败（退出码 $LASTEXITCODE）"
+            }
             $destDir = Join-Path $jniOut $t.Abi
+            $targetRoot = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { Join-Path $PSScriptRoot "target" }
+            $soPath = Join-Path $targetRoot "$($t.Rust)\$profileDir\libmagplay_torrent.so"
             New-Item -ItemType Directory -Force -Path $destDir | Out-Null
-            Copy-Item "target\$($t.Rust)\$profileDir\libmagplay_torrent.so" -Destination $destDir -Force
+            Copy-Item $soPath -Destination $destDir -Force
+            Write-Host "已复制到 $destDir\libmagplay_torrent.so ($((Get-Item $soPath).Length) bytes)"
         }
     }
 } finally {
