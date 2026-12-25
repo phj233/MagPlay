@@ -6,10 +6,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
+import top.phj233.magplay.model.DefaultTrackers
 import top.phj233.magplay.ui.components.GlassDialogActionRow
 import top.phj233.magplay.ui.components.PreferenceIcon
 import top.phj233.magplay.ui.components.TranslucentGlassInput
@@ -22,7 +27,9 @@ import top.yukonga.miuix.kmp.icon.symbol.Import
 import top.yukonga.miuix.kmp.icon.symbol.Link
 import top.yukonga.miuix.kmp.icon.symbol.Refresh
 import top.yukonga.miuix.kmp.icon.symbol.Reset
+import top.yukonga.miuix.kmp.icon.symbol.Settings
 import top.yukonga.miuix.kmp.preference.ArrowPreference
+import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.symbol.toImageVector
 
 /**
@@ -33,11 +40,13 @@ internal fun TrackerActionsSheet(
     show: Boolean,
     isDark: Boolean,
     trackerCount: Int,
+    autoUpdateEnabled: Boolean,
     backdrop: Backdrop,
     onDismiss: () -> Unit,
     onFetchBest: () -> Unit,
     onPickFile: () -> Unit,
     onOpenUrlImport: () -> Unit,
+    onOpenSubscription: () -> Unit,
     onExportCopy: () -> Unit,
     onResetDefaults: () -> Unit,
 ) {
@@ -98,6 +107,21 @@ internal fun TrackerActionsSheet(
                     haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                     onDismiss()
                     onOpenUrlImport()
+                },
+            )
+            ArrowPreference(
+                title = "自动订阅更新",
+                summary = if (autoUpdateEnabled) "已开启 · 每 24 小时后台静默同步" else "未开启 · 点击配置订阅 URL",
+                startAction = {
+                    PreferenceIcon(
+                        icon = MiuixIcons.Symbol.Settings.toImageVector(),
+                        tint = if (autoUpdateEnabled) MagPlayPalette.success(isDark) else accent,
+                    )
+                },
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                    onDismiss()
+                    onOpenSubscription()
                 },
             )
             ArrowPreference(
@@ -171,6 +195,59 @@ internal fun ImportTrackerUrlSheet(
                 onDismiss = onDismiss,
                 onConfirm = {
                     onImport(urlState.text.toString())
+                    onDismiss()
+                },
+            )
+        }
+    }
+}
+
+/**
+ * 配置公共 TrackerList 订阅 URL 与启动 24h 自动同步开关。
+ */
+@Composable
+internal fun TrackerSubscriptionSheet(
+    show: Boolean,
+    isDark: Boolean,
+    initialEnabled: Boolean,
+    initialUrl: String,
+    backdrop: Backdrop,
+    onDismiss: () -> Unit,
+    onSave: (enabled: Boolean, url: String, syncNow: Boolean) -> Unit,
+) {
+    var enabled by remember(initialEnabled) { mutableStateOf(initialEnabled) }
+    val urlState = rememberTextFieldState(
+        initialText = initialUrl.ifBlank { DefaultTrackers.BEST_TRACKERS_URL },
+    )
+    GlassBottomSheet(
+        show = show,
+        backdrop = backdrop,
+        title = "自动订阅更新",
+        onDismissRequest = onDismiss,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            SwitchPreference(
+                title = "启动时自动更新",
+                summary = "每 24 小时后台拉取并合并去重公共 Tracker",
+                checked = enabled,
+                onCheckedChange = { enabled = it },
+            )
+            TranslucentGlassInput(
+                state = urlState,
+                label = "https://.../best.txt",
+                isDark = isDark,
+            )
+            GlassDialogActionRow(
+                isDark = isDark,
+                confirmText = "保存并同步",
+                onDismiss = onDismiss,
+                onConfirm = {
+                    onSave(enabled, urlState.text.toString(), true)
                     onDismiss()
                 },
             )

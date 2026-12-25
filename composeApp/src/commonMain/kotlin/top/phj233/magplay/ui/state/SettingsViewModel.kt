@@ -14,6 +14,7 @@ import top.phj233.magplay.data.PlatformStorage
 import top.phj233.magplay.data.SettingsRepository
 import top.phj233.magplay.data.TrackerRepository
 import top.phj233.magplay.model.AppSettings
+import top.phj233.magplay.model.DefaultTrackers
 import top.phj233.magplay.model.EnginePerformanceConfig
 import top.phj233.magplay.model.GlassConfig
 import top.phj233.magplay.model.ThemeMode
@@ -35,6 +36,10 @@ class SettingsViewModel(
 
     private val _statusMessage = MutableStateFlow<String?>(null)
     val statusMessage: StateFlow<String?> = _statusMessage.asStateFlow()
+
+    init {
+        autoSyncTrackersIfDue()
+    }
 
     fun setThemeMode(mode: ThemeMode) = settingsRepository.update { it.copy(themeMode = mode) }
 
@@ -177,12 +182,60 @@ class SettingsViewModel(
         viewModelScope.launch {
             _statusMessage.value = "正在拉取公共 Tracker 列表..."
             trackerRepository.fetchBestTrackers()
-                .onSuccess { count -> _statusMessage.value = "已同步并新增 $count 个 Tracker" }
+                .onSuccess { count ->
+                    settingsRepository.update { it.copy(lastTrackerSyncMs = PlatformStorage.currentEpochMs()) }
+                    _statusMessage.value = "已同步并新增 $count 个 Tracker"
+                }
                 .onFailure { err -> _statusMessage.value = "同步失败: ${err.message}" }
+        }
+    }
+
+    /**
+     * 更新公共 TrackerList 自动订阅开关与 URL，并按需立即执行一次同步。
+     */
+    fun updateTrackerSubscription(enabled: Boolean, url: String, syncNow: Boolean) {
+        val targetUrl = url.trim().ifBlank { DefaultTrackers.BEST_TRACKERS_URL }
+        settingsRepository.update {
+            it.copy(
+                autoUpdateTrackers = enabled,
+                trackerSubscriptionUrl = targetUrl,
+            )
+        }
+        if (!syncNow) {
+            _statusMessage.value = if (enabled) "已开启 TrackerList 自动订阅更新" else "已关闭 TrackerList 自动订阅更新"
+            return
+        }
+        viewModelScope.launch {
+            _statusMessage.value = "正在同步订阅 TrackerList..."
+            trackerRepository.importFromUrl(targetUrl)
+                .onSuccess { count ->
+                    settingsRepository.update { it.copy(lastTrackerSyncMs = PlatformStorage.currentEpochMs()) }
+                    _statusMessage.value = "订阅同步完成，新增 $count 个 Tracker"
+                }
+                .onFailure { err -> _statusMessage.value = "订阅同步失败: ${err.message}" }
+        }
+    }
+
+    private fun autoSyncTrackersIfDue() {
+        val current = settingsRepository.settings.value
+        if (!current.autoUpdateTrackers) return
+        val now = PlatformStorage.currentEpochMs()
+        if (now - current.lastTrackerSyncMs < AUTO_TRACKER_SYNC_INTERVAL_MS) return
+        val targetUrl = current.trackerSubscriptionUrl.trim().ifBlank { DefaultTrackers.BEST_TRACKERS_URL }
+        viewModelScope.launch(Dispatchers.Default) {
+            trackerRepository.importFromUrl(targetUrl)
+                .onSuccess {
+                    settingsRepository.update { it.copy(lastTrackerSyncMs = PlatformStorage.currentEpochMs()) }
+                }
         }
     }
 
     fun consumeMessage() {
         _statusMessage.value = null
+    }
+
+    private companion object {
+        // 默认每 24 小时静默刷新一次公共 TrackerList 订阅
+        const val AUTO_TRACKER_SYNC_INTERVAL_MS = 24L * 60L * 60L * 1000L
     }
 }

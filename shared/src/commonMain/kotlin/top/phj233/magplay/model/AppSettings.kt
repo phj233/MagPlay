@@ -42,6 +42,12 @@ data class AppSettings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val autoDetectClipboard: Boolean = true,
     val enableDht: Boolean = true,
+    /** 是否按周期在后台自动拉取订阅的公共 TrackerList */
+    val autoUpdateTrackers: Boolean = false,
+    /** 自动订阅更新的 TrackerList URL（留空使用内置 best.txt） */
+    val trackerSubscriptionUrl: String = DefaultTrackers.BEST_TRACKERS_URL,
+    /** 上次成功同步 TrackerList 的时间戳（毫秒） */
+    val lastTrackerSyncMs: Long = 0L,
     val glassConfig: GlassConfig = GlassConfig(),
     val engineConfig: EnginePerformanceConfig = EnginePerformanceConfig(),
 )

@@ -57,11 +57,14 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 fun TrackerManagerScreen(
     isDark: Boolean,
     trackers: List<TrackerEntry>,
+    autoUpdateTrackers: Boolean,
+    trackerSubscriptionUrl: String,
     backdrop: Backdrop,
     pageBackdrop: Backdrop,
     contentPadding: PaddingValues,
     onAddTrackers: (String) -> Unit,
     onImportFromUrl: (String) -> Unit,
+    onSaveSubscription: (enabled: Boolean, url: String, syncNow: Boolean) -> Unit,
     onExportText: () -> String,
     onToggleTracker: (String) -> Unit,
     onRemoveTracker: (String) -> Unit,
@@ -72,6 +75,7 @@ fun TrackerManagerScreen(
     var showActionsSheet by remember { mutableStateOf(false) }
     var showAddSheet by remember { mutableStateOf(false) }
     var showUrlSheet by remember { mutableStateOf(false) }
+    var showSubscriptionSheet by remember { mutableStateOf(false) }
 
     val glassConfig = LocalGlassConfig.current
     val glassStyle = GlassConfigPresets.resolveStyle(isDark)
@@ -203,17 +207,31 @@ fun TrackerManagerScreen(
         show = showActionsSheet,
         isDark = isDark,
         trackerCount = trackers.size,
+        autoUpdateEnabled = autoUpdateTrackers,
         backdrop = pageBackdrop,
         onDismiss = { showActionsSheet = false },
         onFetchBest = onFetchBestTrackers,
         onPickFile = openFilePicker,
         onOpenUrlImport = { showUrlSheet = true },
+        onOpenSubscription = { showSubscriptionSheet = true },
         onExportCopy = {
             writeClipboard(onExportText())
             onNotify("已复制 ${trackers.size} 条 TrackerList")
         },
         onResetDefaults = onResetTrackers,
     )
+
+    if (showSubscriptionSheet) {
+        TrackerSubscriptionSheet(
+            show = true,
+            isDark = isDark,
+            initialEnabled = autoUpdateTrackers,
+            initialUrl = trackerSubscriptionUrl,
+            backdrop = pageBackdrop,
+            onDismiss = { showSubscriptionSheet = false },
+            onSave = onSaveSubscription,
+        )
+    }
 
     if (showAddSheet) {
         AddTrackersSheet(
