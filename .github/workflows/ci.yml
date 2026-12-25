@@ -282,16 +282,41 @@ jobs:
       - name: 授予 gradlew 执行权限
         run: chmod +x gradlew
 
-      - name: 链接 iOS 模拟器 ComposeApp Framework
-        run: ./gradlew :composeApp:linkDebugFrameworkIosSimulatorArm64
+      - name: 链接 iOS 真机 Release ComposeApp Framework
+        run: ./gradlew :composeApp:linkReleaseFrameworkIosArm64
 
-      - name: 上传 iOS 框架产物
+      - name: 安装 xcodegen 并打包未签名 IPA（供用户自签侧载）
+        working-directory: iosApp
+        run: |
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            brew install xcodegen
+          fi
+          xcodegen generate
+          xcodebuild \
+            -project MagPlay.xcodeproj \
+            -scheme MagPlay \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+          APP_PATH="build/Build/Products/Release-iphoneos/MagPlay.app"
+          test -d "$APP_PATH"
+          rm -rf build/ipa-staging build/MagPlay-ios-arm64-unsigned.ipa
+          mkdir -p build/ipa-staging/Payload
+          cp -R "$APP_PATH" build/ipa-staging/Payload/
+          (cd build/ipa-staging && zip -qry ../MagPlay-ios-arm64-unsigned.ipa Payload)
+          ls -lh build/MagPlay-ios-arm64-unsigned.ipa
+
+      - name: 上传 iOS 未签名 IPA 产物
         uses: actions/upload-artifact@v4
         with:
-          name: magplay-ios-frameworks
-          path: |
-            native/magplay-torrent/build/MagPlayTorrent.xcframework
-            composeApp/build/bin/iosSimulatorArm64/debugFramework/ComposeApp.framework
+          name: magplay-ios-ipa
+          path: iosApp/build/MagPlay-ios-arm64-unsigned.ipa
 
   # 发布阶段：推送 v* 标签时自动汇总产物并创建 GitHub Release
   release:
@@ -346,6 +371,12 @@ jobs:
             cp "$mac_dmg" "release-dist/${PREFIX}-macos-arm64.dmg"
           fi
 
+          # iOS 未签名 IPA（供用户自签侧载，如 AltStore / SideStore / Sideloadly）
+          ios_ipa="$(find release-artifacts/magplay-ios-ipa -name '*.ipa' -type f | head -n 1 || true)"
+          if [ -n "$ios_ipa" ]; then
+            cp "$ios_ipa" "release-dist/${PREFIX}-ios-arm64-unsigned.ipa"
+          fi
+
           ls -lh release-dist
 
       - name: 生成现代格式 Release 说明
@@ -373,6 +404,7 @@ jobs:
               echo "| Windows (x64) | \`MagPlay-${TAG}-windows-x64.msi\` |"
               echo "| Linux (x64) | \`MagPlay-${TAG}-linux-x64.deb\` |"
               echo "| macOS (Apple Silicon) | \`MagPlay-${TAG}-macos-arm64.dmg\` |"
+              echo "| iOS (未签名侧载包) | \`MagPlay-${TAG}-ios-arm64-unsigned.ipa\`（需自签侧载） |"
               echo ""
               prev_tag="$(git tag --sort=-v:refname | grep -v "^${TAG}$" | head -n 1 || true)"
               if [ -n "$prev_tag" ]; then

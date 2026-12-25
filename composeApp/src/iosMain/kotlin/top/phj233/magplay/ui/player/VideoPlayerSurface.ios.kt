@@ -1,3 +1,5 @@
+@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+
 package top.phj233.magplay.ui.player
 
 import androidx.compose.runtime.Composable

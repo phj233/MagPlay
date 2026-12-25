@@ -1,0 +1,69 @@
+name: MagPlay
+options:
+  bundleIdPrefix: top.phj233
+  deploymentTarget:
+    iOS: "15.0"
+targets:
+  MagPlay:
+    type: application
+    platform: iOS
+    deploymentTarget: "15.0"
+    sources:
+      - path: iosApp
+        excludes:
+          - "**/*.plist"
+    settings:
+      base:
+        PRODUCT_NAME: MagPlay
+        PRODUCT_BUNDLE_IDENTIFIER: top.phj233.magplay
+        MARKETING_VERSION: "0.2.0"
+        CURRENT_PROJECT_VERSION: "4"
+        INFOPLIST_FILE: iosApp/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        SWIFT_VERSION: "5.9"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        IPHONEOS_DEPLOYMENT_TARGET: "15.0"
+        ARCHS: arm64
+        ENABLE_BITCODE: NO
+        CODE_SIGNING_ALLOWED: NO
+        CODE_SIGNING_REQUIRED: NO
+        CODE_SIGN_IDENTITY: ""
+        FRAMEWORK_SEARCH_PATHS:
+          - "$(inherited)"
+          - "$(SRCROOT)/../composeApp/build/bin/iosArm64/releaseFramework"
+        OTHER_LDFLAGS:
+          - "$(inherited)"
+          - "-ObjC"
+          - "-framework"
+          - "ComposeApp"
+          - "-lc++"
+          - "-lresolv"
+          - "-liconv"
+          - "-framework"
+          - "Security"
+          - "-framework"
+          - "SystemConfiguration"
+          - "-framework"
+          - "CFNetwork"
+          - "-framework"
+          - "CoreFoundation"
+          - "-framework"
+          - "Network"
+          - "-framework"
+          - "AVKit"
+          - "-framework"
+          - "AVFoundation"
+          - "-framework"
+          - "CoreMedia"
+          - "-framework"
+          - "Metal"
+          - "-framework"
+          - "QuartzCore"
+          - "-framework"
+          - "CoreGraphics"
+          - "-framework"
+          - "CoreText"
+          - "-framework"
+          - "ImageIO"
+    scheme:
+      testTargets: []
