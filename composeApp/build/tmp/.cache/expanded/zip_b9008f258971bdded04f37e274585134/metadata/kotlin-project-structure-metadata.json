@@ -1,0 +1,172 @@
+{
+  "projectStructure": {
+    "formatVersion": "0.3.3",
+    "isPublishedAsRoot": "true",
+    "variants": [
+      {
+        "name": "androidApiElements",
+        "sourceSet": [
+          "commonMain"
+        ]
+      },
+      {
+        "name": "androidRuntimeElements",
+        "sourceSet": [
+          "commonMain"
+        ]
+      },
+      {
+        "name": "desktopApiElements",
+        "sourceSet": [
+          "skikoMain",
+          "commonMain"
+        ]
+      },
+      {
+        "name": "desktopRuntimeElements",
+        "sourceSet": [
+          "skikoMain",
+          "commonMain"
+        ]
+      },
+      {
+        "name": "iosArm64ApiElements",
+        "sourceSet": [
+          "iosMain",
+          "darwinMain",
+          "skikoMain",
+          "commonMain"
+        ]
+      },
+      {
+        "name": "iosSimulatorArm64ApiElements",
+        "sourceSet": [
+          "iosMain",
+          "darwinMain",
+          "skikoMain",
+          "commonMain"
+        ]
+      },
+      {
+        "name": "jsApiElements",
+        "sourceSet": [
+          "webMain",
+          "skikoMain",
+          "commonMain"
+        ]
+      },
+      {
+        "name": "jsRuntimeElements",
+        "sourceSet": [
+          "webMain",
+          "skikoMain",
+          "commonMain"
+        ]
+      },
+      {
+        "name": "macosArm64ApiElements",
+        "sourceSet": [
+          "darwinMain",
+          "skikoMain",
+          "commonMain"
+        ]
+      },
+      {
+        "name": "wasmJsApiElements",
+        "sourceSet": [
+          "webMain",
+          "skikoMain",
+          "commonMain"
+        ]
+      },
+      {
+        "name": "wasmJsRuntimeElements",
+        "sourceSet": [
+          "webMain",
+          "skikoMain",
+          "commonMain"
+        ]
+      }
+    ],
+    "sourceSets": [
+      {
+        "name": "commonMain",
+        "dependsOn": [],
+        "moduleDependency": [
+          "top.yukonga.miuix.kmp:miuix-blur",
+          "top.yukonga.miuix.kmp:miuix-material",
+          "top.yukonga.miuix.kmp:miuix-ui",
+          "org.jetbrains.kotlin:kotlin-stdlib",
+          "org.jetbrains.compose.foundation:foundation",
+          "top.yukonga.miuix.kmp:miuix-icons-symbol",
+          "androidx.navigationevent:navigationevent-compose"
+        ],
+        "binaryLayout": "klib"
+      },
+      {
+        "name": "darwinMain",
+        "dependsOn": [
+          "skikoMain"
+        ],
+        "moduleDependency": [
+          "top.yukonga.miuix.kmp:miuix-blur",
+          "top.yukonga.miuix.kmp:miuix-material",
+          "top.yukonga.miuix.kmp:miuix-ui",
+          "org.jetbrains.compose.foundation:foundation",
+          "top.yukonga.miuix.kmp:miuix-icons-symbol",
+          "androidx.navigationevent:navigationevent-compose"
+        ],
+        "sourceSetCInteropMetadataDirectory": "darwinMain-cinterop",
+        "binaryLayout": "klib"
+      },
+      {
+        "name": "iosMain",
+        "dependsOn": [
+          "darwinMain"
+        ],
+        "moduleDependency": [
+          "top.yukonga.miuix.kmp:miuix-blur",
+          "top.yukonga.miuix.kmp:miuix-material",
+          "top.yukonga.miuix.kmp:miuix-ui",
+          "org.jetbrains.compose.foundation:foundation",
+          "top.yukonga.miuix.kmp:miuix-icons-symbol",
+          "androidx.navigationevent:navigationevent-compose"
+        ],
+        "sourceSetCInteropMetadataDirectory": "iosMain-cinterop",
+        "binaryLayout": "klib"
+      },
+      {
+        "name": "skikoMain",
+        "dependsOn": [
+          "commonMain"
+        ],
+        "moduleDependency": [
+          "top.yukonga.miuix.kmp:miuix-blur",
+          "top.yukonga.miuix.kmp:miuix-material",
+          "top.yukonga.miuix.kmp:miuix-ui",
+          "org.jetbrains.kotlin:kotlin-stdlib",
+          "org.jetbrains.compose.foundation:foundation",
+          "top.yukonga.miuix.kmp:miuix-icons-symbol",
+          "androidx.navigationevent:navigationevent-compose"
+        ],
+        "binaryLayout": "klib"
+      },
+      {
+        "name": "webMain",
+        "dependsOn": [
+          "skikoMain"
+        ],
+        "moduleDependency": [
+          "top.yukonga.miuix.kmp:miuix-blur",
+          "top.yukonga.miuix.kmp:miuix-material",
+          "top.yukonga.miuix.kmp:miuix-ui",
+          "org.jetbrains.kotlin:kotlin-stdlib",
+          "org.jetbrains.compose.foundation:foundation",
+          "top.yukonga.miuix.kmp:miuix-icons-symbol",
+          "androidx.navigationevent:navigationevent-compose"
+        ],
+        "binaryLayout": "klib"
+      }
+    ]
+  }
+}

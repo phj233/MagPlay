@@ -1,0 +1,91 @@
+import org.jetbrains.compose.desktop.application.dsl.TargetFormat
+
+plugins {
+    alias(libs.plugins.androidKotlinMultiplatformLibrary)
+    alias(libs.plugins.kotlinMultiplatform)
+    alias(libs.plugins.kotlinSerialization)
+    alias(libs.plugins.composeCompiler)
+    alias(libs.plugins.composeMultiplatform)
+}
+
+kotlin {
+    jvmToolchain(21)
+
+    android {
+        namespace = "top.phj233.magplay.composeapp"
+        buildToolsVersion = "37.0.0"
+        compileSdk {
+            version = release(37) {
+                minorApiLevel = 2
+            }
+        }
+        minSdk = 26
+    }
+
+    jvm("desktop")
+
+    listOf(
+        iosArm64(),
+        iosSimulatorArm64(),
+    ).forEach { target ->
+        target.binaries.framework {
+            baseName = "ComposeApp"
+            isStatic = true
+            export(projects.shared)
+        }
+    }
+
+    applyDefaultHierarchyTemplate()
+
+    sourceSets {
+        commonMain.dependencies {
+            api(projects.shared)
+            implementation(libs.compose.runtime)
+            implementation(libs.compose.foundation)
+            implementation(libs.compose.ui)
+            implementation(libs.compose.components.resources)
+
+            // Miuix 全量 Glass 组件库（对齐 iOS Liquid Glass）
+            implementation(libs.miuix.ui)
+            implementation(libs.miuix.glass)
+            implementation(libs.miuix.blur)
+            implementation(libs.miuix.material)
+            implementation(libs.miuix.preference)
+            implementation(libs.miuix.squircle)
+            implementation(libs.miuix.icons.symbol)
+
+            // 跨平台 DI 与生命周期/导航
+            implementation(libs.koin.compose)
+            implementation(libs.koin.compose.viewmodel)
+            implementation(libs.jb.lifecycle.viewmodel)
+            implementation(libs.jb.lifecycle.viewmodel.compose)
+            implementation(libs.jb.lifecycle.runtime.compose)
+            implementation(libs.jb.navigation.compose)
+            implementation(libs.androidx.navigationevent)
+        }
+        androidMain.dependencies {
+            implementation(libs.koin.android)
+            implementation(libs.androidx.activity.compose)
+            implementation(libs.media3.exoplayer)
+            implementation(libs.media3.ui)
+            implementation(libs.media3.common)
+        }
+        named("desktopMain").dependencies {
+            implementation(compose.desktop.currentOs)
+            implementation(libs.miuix.window)
+            implementation(libs.kotlinx.coroutines.swing)
+        }
+    }
+}
+
+compose.desktop {
+    application {
+        mainClass = "top.phj233.magplay.MainKt"
+        nativeDistributions {
+            targetFormats(TargetFormat.Msi, TargetFormat.Deb, TargetFormat.Dmg)
+            packageName = "MagPlay"
+            packageVersion = "1.0.0"
+            description = "跨平台磁力边下边播客户端"
+        }
+    }
+}
