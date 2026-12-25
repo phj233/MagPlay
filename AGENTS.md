@@ -6,6 +6,7 @@
 
 - 基于 **Kotlin Multiplatform (KMP) + Compose Multiplatform + Miuix（全量 Glass / 对齐 iOS Liquid Glass）** 重构 MagPlay。
 - UI 全部优先使用 `miuix-glass` 玻璃材质与组件体系（悬浮导航栏、顶栏、卡片、按钮、对话框、输入框、图标等），统一对齐 iOS Liquid Glass 视觉规范。
+- **Miuix 优先与文档先行**：组件与 UI 严格对齐 Miuix 官方体系。**每次实现新页面、新组件或工具方法前，以及对现有 UI/交互做微调前，必须先查阅 https://compose-miuix-ui.github.io/miuix/zh_CN （及对应版本 `sources.jar`）确认是否已有现成组件、参数或工具方法**（如 `GlassNavigationBar`、`GlassBottomSheet`、`GlassDialog`、`GlassDropdownPreference`、`ArrowPreference`、`SwitchPreference`、`ScrollEndHaptic` 等），严禁重复造轮子。
 - 目标平台：**Android + Desktop（Windows / Linux / macOS）+ iOS**。
 - 底层磁链解析与流媒体引擎：**`librqbit`（Rust）**，内置 HTTP Range 流媒体服务；Android 通过 JNI、Desktop 通过 JNI/FFI、iOS 通过 C-Interop 接入。
 - 主分支统一使用 **`main`**，不再保留 `master` / `study`。
