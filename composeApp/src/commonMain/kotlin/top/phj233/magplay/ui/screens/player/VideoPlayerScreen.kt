@@ -1,175 +1,246 @@
 package top.phj233.magplay.ui.screens.player
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import top.phj233.magplay.model.TorrentFileInfo
-import top.phj233.magplay.ui.components.GlassGroup
-import top.phj233.magplay.ui.components.GlassInsetDivider
-import top.phj233.magplay.ui.components.GlassKeyValueRow
-import top.phj233.magplay.ui.components.GlassSectionHeader
-import top.phj233.magplay.ui.components.PrimaryGlassButton
-import top.phj233.magplay.ui.player.VideoPlayerSurface
+import top.phj233.magplay.model.TrackerEntry
+import top.phj233.magplay.ui.components.AddTrackersSheet
+import top.phj233.magplay.ui.platform.PlayerFullscreenEffect
+import top.phj233.magplay.ui.platform.rememberClipboardWriter
+import top.phj233.magplay.ui.player.PlayerController
+import top.phj233.magplay.ui.player.PlayerUiSnapshot
 import top.phj233.magplay.ui.state.ActiveStreamState
-import top.phj233.magplay.ui.theme.MagPlayPalette
+import top.phj233.magplay.ui.theme.GlassConfigPresets
+import top.phj233.magplay.ui.theme.LocalGlassConfig
 import top.phj233.magplay.util.FormatUtils
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
-import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.blur.Backdrop
+import top.yukonga.miuix.kmp.glass.GlassSegmentedTabRow
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.Play
-import top.yukonga.miuix.kmp.icon.symbol.Refresh
+import top.yukonga.miuix.kmp.icon.symbol.Add
 import top.yukonga.miuix.kmp.symbol.toImageVector
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
- * 三级沉浸式边下边播播放器页面（深色影院底色，支持同种子多视频选集切换）。
+ * 现代 Liquid Glass 边下边播页面：跟随全局外观，顶部固定小窗播放器，
+ * 下方以分段 Tab 展示实时指标仪表盘、已连接节点、用户 Tracker 与同种子选集。
  */
 @Composable
 fun VideoPlayerScreen(
+    isDark: Boolean,
     stream: ActiveStreamState,
+    trackers: List<TrackerEntry>,
+    isFullscreen: Boolean,
+    backdrop: Backdrop,
+    pageBackdrop: Backdrop,
     contentPadding: PaddingValues,
+    onToggleFullscreen: () -> Unit,
     onRefreshStats: () -> Unit,
     onReannounce: (String) -> Unit,
     onSelectVideo: (TorrentFileInfo) -> Unit,
+    onAddTrackers: (String) -> Unit,
+    onToggleTracker: (String) -> Unit,
+    onRemoveTracker: (String) -> Unit,
+    onNotify: (String) -> Unit,
 ) {
+    val haptic = LocalHapticFeedback.current
+    val glassConfig = LocalGlassConfig.current
+    val glassStyle = GlassConfigPresets.resolveStyle(isDark)
+    val glassMaterial = GlassConfigPresets.resolveMaterial(glassConfig, isDark)
+    val glassStroke = GlassConfigPresets.resolveStroke(glassConfig, isDark)
+    val writeClipboard = rememberClipboardWriter()
+
+    var selectedTab by remember { mutableIntStateOf(0) }
+    var showAddTrackerSheet by remember { mutableStateOf(false) }
+
+    var snapshot by remember { mutableStateOf(PlayerUiSnapshot()) }
+    var controller by remember { mutableStateOf<PlayerController?>(null) }
+    var controlsVisible by remember { mutableStateOf(true) }
+    var interactionTick by remember { mutableIntStateOf(0) }
+    var seekHint by remember { mutableStateOf<String?>(null) }
+    var isDraggingSeek by remember { mutableStateOf(false) }
+    var dragSeekFraction by remember { mutableFloatStateOf(0f) }
+
+    val hasSiblings = stream.siblingVideos.size > 1
+    val enabledTrackerCount = trackers.count { it.enabled }
+    val livePeerCount = stream.task?.connectedPeers ?: stream.peers.size
+    val tabs = remember(hasSiblings, enabledTrackerCount, livePeerCount) {
+        if (hasSiblings) {
+            listOf("信息", "节点 ($livePeerCount)", "Tracker ($enabledTrackerCount)", "选集")
+        } else {
+            listOf("信息", "节点 ($livePeerCount)", "Tracker ($enabledTrackerCount)")
+        }
+    }
+
     LaunchedEffect(stream.infoHash) {
         while (isActive) {
             onRefreshStats()
-            delay(1_500)
+            delay(1.seconds)
         }
     }
 
-    LazyColumn(
+    // 播放中无操作 3.5s 后自动隐藏悬浮控制层
+    LaunchedEffect(controlsVisible, interactionTick, snapshot.isPlaying, isDraggingSeek) {
+        if (controlsVisible && snapshot.isPlaying && !isDraggingSeek) {
+            delay(3.5.seconds)
+            controlsVisible = false
+        }
+    }
+
+    LaunchedEffect(seekHint) {
+        if (seekHint != null) {
+            delay(900.milliseconds)
+            seekHint = null
+        }
+    }
+
+    PlayerFullscreenEffect(fullscreen = isFullscreen)
+
+    val downSpeedText = FormatUtils.formatSpeed(stream.task?.downloadSpeedBytesPerSec ?: 0L)
+    val peerCount = stream.task?.connectedPeers ?: 0
+
+    Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFF05070D)),
-        contentPadding = PaddingValues(
-            start = 16.dp,
-            end = 16.dp,
-            top = contentPadding.calculateTopPadding() + 8.dp,
-            bottom = contentPadding.calculateBottomPadding() + 28.dp,
-        ),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+            .then(
+                if (isFullscreen) {
+                    Modifier.background(Color.Black)
+                } else {
+                    Modifier.padding(top = contentPadding.calculateTopPadding() + 6.dp)
+                },
+            ),
     ) {
-        item {
-            VideoPlayerSurface(
-                streamUrl = stream.streamUrl,
-                title = stream.fileName,
+        PlayerVideoStage(
+            stream = stream,
+            isFullscreen = isFullscreen,
+            snapshot = snapshot,
+            controller = controller,
+            controlsVisible = controlsVisible,
+            seekHint = seekHint,
+            isDraggingSeek = isDraggingSeek,
+            dragSeekFraction = dragSeekFraction,
+            downSpeedText = downSpeedText,
+            peerCount = peerCount,
+            onSnapshot = { snapshot = it },
+            onControllerReady = { controller = it },
+            onToggleControls = {
+                controlsVisible = !controlsVisible
+                interactionTick++
+            },
+            onShowControls = {
+                controlsVisible = true
+                interactionTick++
+            },
+            onInteract = { interactionTick++ },
+            onSeekHint = { seekHint = it },
+            onDragSeekPreview = { fraction ->
+                isDraggingSeek = true
+                dragSeekFraction = fraction
+                interactionTick++
+            },
+            onDragSeekEnd = {
+                isDraggingSeek = false
+                interactionTick++
+            },
+            onToggleFullscreen = onToggleFullscreen,
+        )
+
+        if (!isFullscreen) {
+            Spacer(modifier = Modifier.height(14.dp))
+
+            GlassSegmentedTabRow(
+                tabs = tabs,
+                selectedIndex = selectedTab.coerceIn(0, tabs.lastIndex),
+                onSelect = { idx ->
+                    if (idx != selectedTab) {
+                        haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                    }
+                    selectedTab = idx
+                },
+                backdrop = backdrop,
+                style = glassStyle,
+                material = glassMaterial,
+                stroke = glassStroke,
+                surfaceAlpha = glassConfig.surfaceAlpha,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .aspectRatio(16f / 9f)
-                    .clip(RoundedCornerShape(20.dp)),
+                    .padding(horizontal = 16.dp),
             )
-        }
 
-        item {
-            GlassGroup(
-                isDark = true,
-                contentPadding = PaddingValues(18.dp),
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        text = stream.fileName,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        style = MiuixTheme.textStyles.title4.copy(fontWeight = FontWeight.SemiBold),
-                        color = Color.White,
-                    )
-                    val task = stream.task
-                    if (task != null) {
-                        LinearProgressIndicator(
-                            progress = task.progress,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        GlassKeyValueRow(
-                            label = "缓冲进度",
-                            value = "${FormatUtils.formatPercent(task.progress)} (${FormatUtils.formatBytes(task.progressBytes)} / ${FormatUtils.formatBytes(task.totalBytes)})",
-                            valueColor = MagPlayPalette.DarkAccent,
-                        )
-                        GlassKeyValueRow(
-                            label = "实时速率",
-                            value = "↓ ${FormatUtils.formatSpeed(task.downloadSpeedBytesPerSec)} · ${task.connectedPeers} Peers",
-                            valueColor = Color.White,
-                        )
-                    }
-                    PrimaryGlassButton(
-                        text = "重新汇报 Tracker",
-                        icon = MiuixIcons.Symbol.Refresh.toImageVector(),
-                        isDark = true,
-                        onClick = { onReannounce(stream.infoHash) },
-                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                    )
-                }
-            }
-        }
+            Spacer(modifier = Modifier.height(12.dp))
 
-        if (stream.siblingVideos.size > 1) {
-            item { GlassSectionHeader(title = "同种子视频 (${stream.siblingVideos.size})") }
-            item {
-                GlassGroup(isDark = true) {
-                    stream.siblingVideos.forEachIndexed { idx, video ->
-                        val active = video.index == stream.fileIndex
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable(enabled = !active) { onSelectVideo(video) }
-                                .padding(horizontal = 16.dp, vertical = 13.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(
-                                imageVector = MiuixIcons.Symbol.Play.toImageVector(),
-                                contentDescription = null,
-                                tint = if (active) MagPlayPalette.DarkAccent else Color.White.copy(alpha = 0.55f),
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = video.name,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    style = MiuixTheme.textStyles.body2.copy(
-                                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                                    ),
-                                    color = if (active) MagPlayPalette.DarkAccent else Color.White,
-                                )
-                                Text(
-                                    text = if (active) "正在播放 · ${FormatUtils.formatBytes(video.size)}" else FormatUtils.formatBytes(video.size),
-                                    style = MiuixTheme.textStyles.footnote2,
-                                    color = Color.White.copy(alpha = 0.6f),
-                                )
-                            }
-                        }
-                        if (idx < stream.siblingVideos.lastIndex) {
-                            GlassInsetDivider(isDark = true)
-                        }
-                    }
-                }
+            when (selectedTab) {
+                0 -> PlayerInfoTab(
+                    isDark = isDark,
+                    stream = stream,
+                    contentPadding = contentPadding,
+                    onReannounce = { onReannounce(stream.infoHash) },
+                    onCopyUrl = {
+                        writeClipboard(stream.streamUrl)
+                        onNotify("已复制本地流媒体地址")
+                    },
+                )
+
+                1 -> PlayerPeersTab(
+                    isDark = isDark,
+                    stream = stream,
+                    backdrop = backdrop,
+                    contentPadding = contentPadding,
+                    onRefresh = onRefreshStats,
+                )
+
+                2 -> PlayerTrackersTab(
+                    isDark = isDark,
+                    trackers = trackers,
+                    backdrop = backdrop,
+                    contentPadding = contentPadding,
+                    onAddClick = { showAddTrackerSheet = true },
+                    onReannounce = { onReannounce(stream.infoHash) },
+                    onToggleTracker = onToggleTracker,
+                    onRemoveTracker = onRemoveTracker,
+                )
+
+                else -> PlayerEpisodesTab(
+                    isDark = isDark,
+                    stream = stream,
+                    contentPadding = contentPadding,
+                    onSelectVideo = { video ->
+                        haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                        onSelectVideo(video)
+                    },
+                )
             }
         }
     }
+
+    // 播放页内快捷添加 Tracker
+    AddTrackersSheet(
+        show = showAddTrackerSheet,
+        isDark = isDark,
+        backdrop = pageBackdrop,
+        confirmIcon = MiuixIcons.Symbol.Add.toImageVector(),
+        onDismiss = { showAddTrackerSheet = false },
+        onConfirm = onAddTrackers,
+    )
 }

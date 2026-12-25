@@ -1,5 +1,3 @@
-@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
-
 package top.phj233.magplay.ui.player
 
 import androidx.compose.runtime.Composable
@@ -17,6 +15,8 @@ import platform.Foundation.NSURL
 actual fun VideoPlayerSurface(
     streamUrl: String,
     title: String,
+    onSnapshot: (PlayerUiSnapshot) -> Unit,
+    onControllerReady: (PlayerController?) -> Unit,
     modifier: Modifier,
 ) {
     val controller = remember(streamUrl) {
@@ -30,6 +30,7 @@ actual fun VideoPlayerSurface(
     }
 
     DisposableEffect(controller) {
+        onControllerReady(null)
         onDispose {
             controller.player?.pause()
             controller.player = null

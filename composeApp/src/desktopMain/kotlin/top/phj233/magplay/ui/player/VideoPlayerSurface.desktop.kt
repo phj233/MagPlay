@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -28,15 +29,22 @@ import java.net.URI
 actual fun VideoPlayerSurface(
     streamUrl: String,
     title: String,
+    onSnapshot: (PlayerUiSnapshot) -> Unit,
+    onControllerReady: (PlayerController?) -> Unit,
     modifier: Modifier,
 ) {
-    var hint by remember { mutableStateOf("桌面端可通过 VLC / MPV 或系统播放器直连本地 Range 流") }
+    var browseError by remember(streamUrl) { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(streamUrl) {
+        onControllerReady(null)
+        onSnapshot(PlayerUiSnapshot(isPlaying = false, isBuffering = false))
+    }
 
     GlassGroup(isDark = true, modifier = modifier) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(8.dp),
+                .padding(12.dp),
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -57,12 +65,10 @@ actual fun VideoPlayerSurface(
             ) {
                 Button(
                     onClick = {
-                        runCatching {
+                        browseError = runCatching {
                             Desktop.getDesktop().browse(URI(streamUrl))
-                        }.onSuccess {
-                            hint = "已交由系统默认播放器打开"
-                        }.onFailure { err ->
-                            hint = "打开失败: ${err.message}"
+                        }.exceptionOrNull()?.let { err ->
+                            "无法调用系统播放器：${err.message}"
                         }
                     },
                     modifier = Modifier.weight(1f),
@@ -75,19 +81,20 @@ actual fun VideoPlayerSurface(
                             StringSelection(streamUrl),
                             null,
                         )
-                        hint = "已复制流媒体地址，可粘贴到 VLC / MPV"
                     },
                     modifier = Modifier.weight(1f),
                 ) {
                     Text("复制地址")
                 }
             }
-            Text(
-                text = hint,
-                style = MiuixTheme.textStyles.footnote2,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                modifier = Modifier.padding(top = 10.dp),
-            )
+            if (browseError != null) {
+                Text(
+                    text = browseError.orEmpty(),
+                    style = MiuixTheme.textStyles.footnote2,
+                    color = MiuixTheme.colorScheme.error,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
         }
     }
 }
