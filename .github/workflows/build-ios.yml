@@ -30,11 +30,12 @@ jobs:
         with:
           java-version: ${{ inputs.java-version }}
 
-      - name: 配置 Rust 与 iOS 目标缓存
+      - name: 配置 Rust 与 iOS 真机目标缓存
         uses: ./.github/actions/setup-rust
         with:
           rust-version: ${{ inputs.rust-version }}
-          targets: aarch64-apple-ios,aarch64-apple-ios-sim,x86_64-apple-ios
+          # 仅安装并编译真机 arm64 目标，避免重复编译未使用的模拟器双架构
+          targets: aarch64-apple-ios
           # 将最低系统版本纳入缓存键，避免复用不同 Deployment Target 的 C 目标文件
           cache-env-vars: IPHONEOS_DEPLOYMENT_TARGET
 
@@ -46,11 +47,11 @@ jobs:
           restore-keys: |
             konan-${{ runner.os }}-${{ runner.arch }}-
 
-      - name: 构建 iOS 静态库与 XCFramework
+      - name: 构建 iOS 真机 arm64 静态库
         working-directory: native/magplay-torrent
         run: |
           chmod +x build-unix.sh
-          ./build-unix.sh ios
+          ./build-unix.sh ios-device
 
       - name: 链接 iOS 真机 Release ComposeApp Framework
         run: ./gradlew :composeApp:linkReleaseFrameworkIosArm64

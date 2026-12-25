@@ -12,6 +12,13 @@ case "$MODE" in
     # 构建当前宿主平台 Desktop 动态库
     cargo build --release
     ;;
+  ios-device)
+    # 仅构建真机 arm64 静态库（用于 CI 打包未签名侧载 IPA，省去模拟器双架构与 XCFramework 耗时）
+    export IPHONEOS_DEPLOYMENT_TARGET="15.0"
+    export CMAKE_OSX_DEPLOYMENT_TARGET="15.0"
+    rustup target add aarch64-apple-ios
+    cargo rustc --lib --release --crate-type=staticlib --target aarch64-apple-ios
+    ;;
   ios)
     # 统一 iOS 部署版本为 15.0，避免 aws-lc-sys 与 Rust 链接器版本不一致（___chkstk_darwin 缺失）
     export IPHONEOS_DEPLOYMENT_TARGET="15.0"
@@ -36,7 +43,7 @@ case "$MODE" in
       -output build/MagPlayTorrent.xcframework
     ;;
   *)
-    echo "用法: $0 [desktop|ios]" >&2
+    echo "用法: $0 [desktop|ios-device|ios]" >&2
     exit 1
     ;;
 esac
