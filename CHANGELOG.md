@@ -2,6 +2,36 @@
 
 本项目的所有重要变更均记录在此文件中，版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [v0.3.0] - 2026-12-26
+
+### ✨ 新特性
+- **节点实时速率、完成率与多维排序**：通过 `librqbit` 最小化补丁在 `/torrents/{id}/peer_stats` 暴露节点真实完成率（`is_seeder` / `have_pieces` / `total_pieces`），使用 EMA 指数移动平均平滑速率并过滤 `< 500ms` 过短采样抖动；节点页分离展示实时速率与累计流量，新增 `下载↓ / 上传↓ / 完成率↓ / 总下↓ / 总上↓ / 贡献↓` 排序。
+- **有界 LRU 读缓存层**：新增 `storage_cache.rs`（`256 KiB` 分块、全局上限 `32 MiB`、写直通并按块失效），加速边下边播回拖与并发上传。
+- **Tracker 自动订阅更新**：支持持久化配置订阅 URL 与启动 24 小时后台静默刷新；播放页 Tracker Tab 每 `15s` 自动探测（冷却缩短至 `10s`），新增 Tracker 立即强制探测并显示「探测中…」。
+- **IP 黑/白名单过滤**：接入 `librqbit` 原生 `blocklist_url` / `allowlist_url`（支持 P2P / CIDR / `.gz`），不可达时启动自动降级跳过，避免离线或死链阻塞引擎。
+- **客户端身份预设**：在「并发与性能」页支持切换汇报给 Tracker/Peer 的客户端名与 Peer ID 前缀（`rqbit 9.1.0`、`qBittorrent/5.0.4`、`Transmission/4.0.6`、`BitComet/2.09`、`Deluge/2.1.1` 及自定义）。
+
+### ⚡ 性能与播放优化
+- **跳转（Seek）快速响应**：
+  - `librqbit` 补丁在 `FileStream::start_seek` 大幅跳转时主动取消远离新位置的在飞分片并发送 `Message::Cancel`，腾出请求槽位加速新分片拉取。
+  - 默认 `maxRequestWindow` 从 `128` 收紧至 `64`（「边播低延迟」preset 收紧至 `32`），缩短跳转排队延迟。
+  - Android ExoPlayer 启用 `SeekParameters.CLOSEST_SYNC`、缩短起播/恢复缓冲门槛（`1000ms` / `1500ms`）、增加 `10s` 内存回退缓冲并将回环连接超时收紧至 `5s`。
+- **uTP / TCP 底层调优**：关闭 `librqbit-utp` 默认 Nagle 算法、将 uTP 初始 TX 缓冲提升至 `128 KiB` 并同步 `max_live_vsocks` 与 `peer_limit`；`read_write_timeout` 放宽至 `20s`、`keep_alive_interval` 缩短至 `60s`。
+
+### 🐛 问题修复
+- **修复已下载不少却不播放与解析页需二次点击**：ExoPlayer 补充 `30s` 读取超时、最多 12 次退避重试、解码错误识别与「重试播放」覆盖层；`RqbitHttpEngine.startStream` 对 `resumeTask` 重试 3 次并避免 `activeStream.isReady` 卡死在 `false`。
+- **修复进度条拖拽取消误跳与跳转后旧重试覆盖**：`PlayerSeekBar` 的 `onDragCancel` 不再触发提交；跳转时立即清除旧错误与等待状态。
+- **修复 Android 剪贴板空 Clip 崩溃风险**：读取剪贴板时增加 `itemCount > 0` 保护。
+
+### 🔐 权限与平台体验
+- Android 补齐 `ACCESS_WIFI_STATE`、`CHANGE_WIFI_MULTICAST_STATE`、`WAKE_LOCK`、`MANAGE_EXTERNAL_STORAGE` 声明与运行期授权引导（设置页仅在 Android 未授权时显示提示行）。
+- macOS 分发配置补齐 `bundleID` 与 `NSLocalNetworkUsageDescription`。
+
+### 🔧 构建与版本
+- 统一版本为 `0.3.0`（Android `versionCode = 5`，iOS `CURRENT_PROJECT_VERSION = 5`；macOS `packageVersion` 按 jpackage 要求保持 `1.0.0`）。
+
+[v0.3.0]: https://github.com/phj233/MagPlay/compare/v0.2.0...v0.3.0
+
 ## [v0.2.0] - 2026-12-25
 
 ### ✨ 新特性

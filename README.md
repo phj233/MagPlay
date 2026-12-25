@@ -2,7 +2,7 @@
 
 基于 **Kotlin Multiplatform + Compose Multiplatform + Miuix Glass + Rust `librqbit`** 构建的跨平台磁力链接解析与边下边播客户端，支持 **Android / Desktop（Windows / Linux / macOS）/ iOS**。
 
-![Version](https://img.shields.io/badge/version-v0.2.0-0A6CFF)
+![Version](https://img.shields.io/badge/version-v0.3.0-0A6CFF)
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.5.0-7F52FF)
 ![Compose](https://img.shields.io/badge/Compose%20Multiplatform-1.13.0-4285F4)
 ![Miuix](https://img.shields.io/badge/Miuix%20Glass-0.9.5--rc06-22A06B)

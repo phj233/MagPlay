@@ -91,10 +91,19 @@ compose.desktop {
             packageVersion = "1.0.0"
             description = "Cross-platform magnet streaming player"
             windows {
-                msiPackageVersion = "0.2.0"
+                msiPackageVersion = "0.3.0"
             }
             linux {
-                debPackageVersion = "0.2.0"
+                debPackageVersion = "0.3.0"
+            }
+            macOS {
+                bundleID = "top.phj233.magplay"
+                infoPlist {
+                    extraKeysRawXml = """
+                        <key>NSLocalNetworkUsageDescription</key>
+                        <string>用于本地流媒体播放服务以及 LSD 局域网节点发现。</string>
+                    """.trimIndent()
+                }
             }
         }
     }
