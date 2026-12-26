@@ -196,6 +196,8 @@ pub struct TorrentStateLive {
 
     // The queue for peer manager to connect to them.
     peer_queue_tx: UnboundedSender<SocketAddr>,
+    // 优先重连队列：高完成率（≥90%）或已知做种节点断线重试时优先获取连接槽位
+    priority_peer_queue_tx: UnboundedSender<SocketAddr>,
 
     finished_notify: Notify,
     new_pieces_notify: Notify,
@@ -231,6 +233,7 @@ impl TorrentStateLive {
         cancellation_token: CancellationToken,
     ) -> anyhow::Result<Arc<Self>> {
         let (peer_queue_tx, peer_queue_rx) = unbounded_channel();
+        let (priority_peer_queue_tx, priority_peer_queue_rx) = unbounded_channel();
         let session = paused
             .shared
             .session
@@ -291,6 +294,7 @@ impl TorrentStateLive {
             )),
             new_pieces_notify: Notify::new(),
             peer_queue_tx,
+            priority_peer_queue_tx,
             finished_notify: Notify::new(),
             down_speed_estimator,
             up_speed_estimator,
@@ -338,7 +342,9 @@ impl TorrentStateLive {
         state.spawn(
             debug_span!(parent: state.shared.span.clone(), "peer_adder"),
             format!("[{}]peer_adder", state.shared.id),
-            state.clone().task_peer_adder(peer_queue_rx),
+            state
+                .clone()
+                .task_peer_adder(peer_queue_rx, priority_peer_queue_rx),
         );
 
         state.spawn(
@@ -608,10 +614,15 @@ impl TorrentStateLive {
     async fn task_peer_adder(
         self: Arc<Self>,
         mut peer_queue_rx: UnboundedReceiver<SocketAddr>,
+        mut priority_peer_queue_rx: UnboundedReceiver<SocketAddr>,
     ) -> crate::Result<()> {
         let state = self;
         loop {
-            let addr = peer_queue_rx.recv().await.ok_or(Error::TorrentIsNotLive)?;
+            let addr = tokio::select! {
+                biased;
+                Some(addr) = priority_peer_queue_rx.recv() => addr,
+                msg = peer_queue_rx.recv() => msg.ok_or(Error::TorrentIsNotLive)?,
+            };
             if state.shared.options.disable_upload() && state.is_finished_and_no_active_streams() {
                 debug!(?addr, "ignoring peer as we are finished");
                 state.peers.mark_peer_not_needed(addr);
@@ -1299,9 +1310,18 @@ impl PeerHandler {
         };
         let prev = pe.value_mut().take_state(peers);
 
+        let mut disconnected_high_value = false;
         match prev {
             PeerState::Connecting(_) => {}
             PeerState::Live(live) => {
+                let total_pieces = self.state.lengths.total_pieces();
+                let have_pieces = live.bitfield.count_ones() as u32;
+                let is_seeder = live.seeder;
+                pe.value_mut()
+                    .stats
+                    .update_best_completion(have_pieces, total_pieces, is_seeder);
+                disconnected_high_value = pe.value().stats.is_high_value();
+
                 let mut g = self.state.lock_write("mark_chunk_requests_canceled");
 
                 // Release all pieces owned by this peer (fixes the bug where pieces
@@ -1367,8 +1387,10 @@ impl PeerHandler {
 
         pe.value_mut().set_state(PeerState::Dead, peers);
 
-        if self.incoming {
-            // do not retry incoming peers
+        let is_high_value = disconnected_high_value || pe.value().stats.is_high_value();
+        let has_outgoing = pe.value().outgoing_address.is_some();
+        if self.incoming && !(is_high_value && has_outgoing) {
+            // 仅跳过无主动地址的普通入站节点；若历史曾主动连上且为高完成率/做种节点则继续尝试重连
             debug!(
                 peer = handle.to_string(),
                 "incoming peer died, not re-queueing"
@@ -1423,9 +1445,12 @@ impl PeerHandler {
                         })
                         .unwrap_or(false);
                     if should_requeue {
-                        self.state
-                            .peer_queue_tx
-                            .send(handle)
+                        let tx = if is_high_value {
+                            &self.state.priority_peer_queue_tx
+                        } else {
+                            &self.state.peer_queue_tx
+                        };
+                        tx.send(handle)
                             .ok()
                             .ok_or(Error::TorrentIsNotLive)?;
                     }

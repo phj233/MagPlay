@@ -27,6 +27,8 @@ type StreamId = usize;
 
 // 32 mb lookahead by default.
 const PER_STREAM_BUF_DEFAULT: u64 = 32 * 1024 * 1024;
+// 无论从头起播还是续播跳转，始终优先覆盖文件首尾各 2 MiB 的容器元数据区间（MP4 moov / MKV SeekHead & Cues）
+const METADATA_EDGE_PREFETCH_BYTES: u64 = 2 * 1024 * 1024;
 
 struct StreamState {
     file_id: usize,
@@ -42,12 +44,45 @@ impl StreamState {
     }
 
     fn queue<'a>(&self, lengths: &'a Lengths) -> impl Iterator<Item = ValidPieceIndex> + use<'a> {
-        let start = self.file_abs_offset + self.position;
-        let end = (start + PER_STREAM_BUF_DEFAULT).min(self.file_abs_offset + self.file_len);
-        let dpl = lengths.default_piece_length();
-        let start_id = (start / dpl as u64).try_into().unwrap();
-        let end_id = end.div_ceil(dpl as u64).try_into().unwrap();
-        (start_id..end_id).filter_map(|i| lengths.validate_piece_index(i))
+        let dpl = lengths.default_piece_length() as u64;
+        if dpl == 0 {
+            return Vec::<ValidPieceIndex>::new().into_iter();
+        }
+        let file_start = self.file_abs_offset;
+        let file_end = self.file_abs_offset + self.file_len;
+        let start = file_start + self.position;
+        let end = (start + PER_STREAM_BUF_DEFAULT).min(file_end);
+        let start_id = (start / dpl) as u32;
+        let end_id = end.div_ceil(dpl) as u32;
+        let file_first_id = (file_start / dpl) as u32;
+        let file_last_id = file_end.div_ceil(dpl) as u32;
+        let head_end_id = (file_start + METADATA_EDGE_PREFETCH_BYTES.min(self.file_len)).div_ceil(dpl) as u32;
+        let tail_start_id = (file_end.saturating_sub(METADATA_EDGE_PREFETCH_BYTES).max(file_start) / dpl) as u32;
+
+        // 起播与续播统一优先顺序：先抢当前阻塞分片与紧邻分片，再补齐文件首 2 MiB 与尾 2 MiB 元数据区间，最后顺序预取 32 MiB
+        let mut ordered = Vec::new();
+        let mut push_unique = |idx: u32| {
+            if let Some(valid) = lengths.validate_piece_index(idx)
+                && !ordered.contains(&valid)
+            {
+                ordered.push(valid);
+            }
+        };
+
+        push_unique(start_id);
+        if start_id + 1 < end_id {
+            push_unique(start_id + 1);
+        }
+        for idx in file_first_id..head_end_id {
+            push_unique(idx);
+        }
+        for idx in tail_start_id..file_last_id {
+            push_unique(idx);
+        }
+        for idx in start_id..end_id {
+            push_unique(idx);
+        }
+        ordered.into_iter()
     }
 }
 

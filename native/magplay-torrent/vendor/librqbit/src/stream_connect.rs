@@ -258,12 +258,11 @@ impl StreamConnector {
                 None => return Ok(None),
             };
 
-            // Give TCP priority as it's more mature and simpler.
+            // 缩短 TCP 对 uTP 的先发等待至 350ms，加快防火墙/NAT 后仅通 uTP 的做种节点连接速度
             if self.enable_tcp {
-                // wait until either 1 second has passed or TCP failed.
                 tokio::select! {
                     _ = tcp_failed_notify.notified() => {},
-                    _ = tokio::time::sleep(Duration::from_secs(1)) => {}
+                    _ = tokio::time::sleep(Duration::from_millis(350)) => {}
                 }
             }
 

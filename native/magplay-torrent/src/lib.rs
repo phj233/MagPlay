@@ -249,13 +249,13 @@ pub async fn start_engine(
             download_bps: to_nonzero_bps(config.download_bps),
             upload_bps: to_nonzero_bps(config.upload_bps),
         };
-        // 适当放宽读写超时避免移动网络瞬时抖动断开高速做种节点，并缩短保活间隔维持 NAT 映射
+        // 放宽读写超时避免移动网络或暂时繁忙的做种节点被误判断开，并缩短保活间隔维持 NAT 映射
         session_opts.connect = Some(ConnectionOptions {
             peer_opts: Some(PeerConnectionOptions {
                 max_request_window: max_window,
                 connect_timeout,
-                read_write_timeout: Some(Duration::from_secs(20)),
-                keep_alive_interval: Some(Duration::from_secs(60)),
+                read_write_timeout: Some(Duration::from_secs(35)),
+                keep_alive_interval: Some(Duration::from_secs(45)),
             }),
             ..Default::default()
         });

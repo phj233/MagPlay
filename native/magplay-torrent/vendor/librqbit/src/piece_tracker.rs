@@ -132,13 +132,44 @@ impl PieceTracker {
         }
 
         // 2. Try reserve from priority_pieces then queued pieces
-        // First check priority pieces that aren't already downloaded or in-flight
+        // 收集流媒体紧急优先级分片：先尝试空闲分片；若前排关键分片被慢节点阻塞超过 6s，允许新节点直接接管抢片
+        // （解决起播时新连上的高速做种节点尚无 avg_time 无法抢首片、导致已下 2% 仍不起播的问题）
+        let mut head_priority: Vec<ValidPieceIndex> = Vec::new();
         for piece in &mut req.priority_pieces {
+            // 覆盖当前阻塞位置与文件首尾 2 MiB 关键元数据分片
+            if head_priority.len() < 8 && !self.chunks.is_piece_have(piece) {
+                head_priority.push(piece);
+            }
             if !self.chunks.is_piece_have(piece)
                 && !self.inflight.contains_key(&piece)
                 && (req.peer_has_piece)(piece)
             {
                 return self.reserve_piece(piece, req.peer);
+            }
+        }
+
+        const PRIORITY_STALL_STEAL_SECS: u64 = 6;
+        for piece in head_priority {
+            if !(req.peer_has_piece)(piece) || !(req.can_steal)(piece) {
+                continue;
+            }
+            let stalled_other = self
+                .inflight
+                .get(&piece)
+                .filter(|info| {
+                    info.peer != req.peer
+                        && info.started.elapsed() >= Duration::from_secs(PRIORITY_STALL_STEAL_SECS)
+                })
+                .map(|info| info.peer);
+            if let Some(old_peer) = stalled_other {
+                if let Some(info) = self.inflight.get_mut(&piece) {
+                    info.peer = req.peer;
+                    info.started = Instant::now();
+                    return AcquireResult::Stolen {
+                        piece,
+                        from_peer: old_peer,
+                    };
+                }
             }
         }
 
