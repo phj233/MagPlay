@@ -50,4 +50,5 @@ data class AppSettings(
     val lastTrackerSyncMs: Long = 0L,
     val glassConfig: GlassConfig = GlassConfig(),
     val engineConfig: EnginePerformanceConfig = EnginePerformanceConfig(),
+    val playerConfig: PlayerConfig = PlayerConfig(),
 )

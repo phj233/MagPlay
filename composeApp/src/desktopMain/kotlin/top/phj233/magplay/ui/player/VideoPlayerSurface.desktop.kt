@@ -16,6 +16,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import top.phj233.magplay.model.PlayerConfig
 import top.phj233.magplay.ui.components.GlassGroup
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.Text
@@ -30,6 +31,8 @@ actual fun VideoPlayerSurface(
     streamUrl: String,
     title: String,
     initialPositionMs: Long,
+    playerConfig: PlayerConfig,
+    controlsVisible: Boolean,
     onSnapshot: (PlayerUiSnapshot) -> Unit,
     onControllerReady: (PlayerController?) -> Unit,
     modifier: Modifier,

@@ -29,26 +29,28 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import top.phj233.magplay.model.PlayerConfig
 import top.phj233.magplay.model.TorrentFileInfo
 import top.phj233.magplay.model.TrackerEntry
 import top.phj233.magplay.ui.components.AddTrackersSheet
+import top.phj233.magplay.ui.components.MagPlayGlassSegmentedTabRow
 import top.phj233.magplay.ui.platform.PlayerFullscreenEffect
 import top.phj233.magplay.ui.platform.rememberClipboardWriter
+import top.phj233.magplay.ui.platform.rememberPlayerSystemAdjuster
 import top.phj233.magplay.ui.player.PlayerController
 import top.phj233.magplay.ui.player.PlayerUiSnapshot
+import top.phj233.magplay.ui.screens.player.stage.PlayerControlSheetHost
+import top.phj233.magplay.ui.screens.player.stage.PlayerSheetType
 import top.phj233.magplay.ui.state.ActiveStreamState
-import top.phj233.magplay.ui.theme.GlassConfigPresets
-import top.phj233.magplay.ui.theme.LocalGlassConfig
 import top.phj233.magplay.util.FormatUtils
 import top.yukonga.miuix.kmp.blur.Backdrop
-import top.yukonga.miuix.kmp.glass.GlassSegmentedTabRow
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Add
 import top.yukonga.miuix.kmp.symbol.toImageVector
 
 /**
- * 现代 Liquid Glass 边下边播页面：跟随全局外观，顶部固定小窗播放器，
- * 下方以分段 Tab 展示实时指标仪表盘、已连接节点、用户 Tracker 与同种子选集。
+ * 现代 Liquid Glass 边下边播页面：跟随全局外观，顶部为无常驻 UI 的可交互舞台（小窗紧凑 / 全屏 Bilibili+Animeko 布局），
+ * 下方以分段 Tab 展示实时指标、已连接节点、Tracker 与同种子选集。
  */
 @Composable
 fun VideoPlayerScreen(
@@ -57,10 +59,12 @@ fun VideoPlayerScreen(
     trackers: List<TrackerEntry>,
     isProbingTrackers: Boolean,
     isFullscreen: Boolean,
+    playerConfig: PlayerConfig,
     backdrop: Backdrop,
     pageBackdrop: Backdrop,
     contentPadding: PaddingValues,
     onToggleFullscreen: () -> Unit,
+    onUpdatePlayerConfig: ((PlayerConfig) -> PlayerConfig) -> Unit,
     onRefreshStats: () -> Unit,
     onProbeTrackers: (infoHash: String, force: Boolean) -> Unit,
     onSaveProgress: (infoHash: String, fileIndex: Int, positionMs: Long, durationMs: Long) -> Unit,
@@ -72,18 +76,17 @@ fun VideoPlayerScreen(
     onNotify: (String) -> Unit,
 ) {
     val haptic = LocalHapticFeedback.current
-    val glassConfig = LocalGlassConfig.current
-    val glassStyle = GlassConfigPresets.resolveStyle(isDark)
-    val glassMaterial = GlassConfigPresets.resolveMaterial(glassConfig, isDark)
-    val glassStroke = GlassConfigPresets.resolveStroke(glassConfig, isDark)
     val writeClipboard = rememberClipboardWriter()
+    val systemAdjuster = rememberPlayerSystemAdjuster()
 
     var selectedTab by remember { mutableIntStateOf(0) }
     var showAddTrackerSheet by remember { mutableStateOf(false) }
+    var activeSheet by remember { mutableStateOf(PlayerSheetType.NONE) }
 
     var snapshot by remember { mutableStateOf(PlayerUiSnapshot()) }
     var controller by remember { mutableStateOf<PlayerController?>(null) }
     var controlsVisible by remember { mutableStateOf(true) }
+    var isLocked by remember { mutableStateOf(false) }
     var interactionTick by remember { mutableIntStateOf(0) }
     var seekHint by remember { mutableStateOf<String?>(null) }
     var isDraggingSeek by remember { mutableStateOf(false) }
@@ -92,14 +95,18 @@ fun VideoPlayerScreen(
     val latestSnapshot by rememberUpdatedState(snapshot)
     val currentOnSaveProgress by rememberUpdatedState(onSaveProgress)
 
-    // 检测到有效历史进度时提示用户已自动续播
+    // 退出全屏时自动解除锁屏状态，避免回到小窗无法操作
+    LaunchedEffect(isFullscreen) {
+        if (!isFullscreen && isLocked) isLocked = false
+    }
+
     LaunchedEffect(stream.infoHash, stream.fileIndex, stream.resumePositionMs) {
         if (stream.resumePositionMs > 0L) {
             onNotify("已从 ${FormatUtils.formatDuration(stream.resumePositionMs)} 继续播放")
         }
     }
 
-    // 每前进 ≥2s 自动落盘记忆播放位置，离开页面时再兜底保存一次
+    // 每前进 ≥2s 自动落盘记忆播放位置，离开页面时兜底保存一次
     LaunchedEffect(snapshot.positionMs, snapshot.durationMs) {
         val pos = snapshot.positionMs
         if (pos >= 5_000L && abs(pos - lastSavedPosMs) >= 2_000L) {
@@ -117,6 +124,14 @@ fun VideoPlayerScreen(
     }
 
     val hasSiblings = stream.siblingVideos.size > 1
+    val nextEpisode = remember(stream.siblingVideos, stream.fileIndex) {
+        val curIdx = stream.siblingVideos.indexOfFirst { it.index == stream.fileIndex }
+        if (curIdx >= 0 && curIdx < stream.siblingVideos.lastIndex) {
+            stream.siblingVideos[curIdx + 1]
+        } else {
+            null
+        }
+    }
     val enabledTrackerCount = trackers.count { it.enabled }
     val livePeerCount = stream.task?.connectedPeers ?: stream.peers.size
     val tabs = remember(hasSiblings, enabledTrackerCount, livePeerCount) {
@@ -134,7 +149,6 @@ fun VideoPlayerScreen(
         }
     }
 
-    // 停留在 Tracker Tab 时周期性实时探测各 Tracker 节点数（15s 间隔兼顾实时性与公共站点限频）
     LaunchedEffect(stream.infoHash, selectedTab) {
         if (selectedTab != 2) return@LaunchedEffect
         while (isActive) {
@@ -143,17 +157,24 @@ fun VideoPlayerScreen(
         }
     }
 
-    // 播放中无操作 3.5s 后自动隐藏悬浮控制层
-    LaunchedEffect(controlsVisible, interactionTick, snapshot.isPlaying, isDraggingSeek) {
-        if (controlsVisible && snapshot.isPlaying && !isDraggingSeek) {
-            delay(3.5.seconds)
+    // 播放中按用户自定义延迟自动隐藏全部控制层（弹层打开或拖动进度期间不隐藏）
+    LaunchedEffect(
+        controlsVisible,
+        interactionTick,
+        snapshot.isPlaying,
+        isDraggingSeek,
+        activeSheet,
+        playerConfig.autoHideDelaySec,
+    ) {
+        if (controlsVisible && snapshot.isPlaying && !isDraggingSeek && activeSheet == PlayerSheetType.NONE) {
+            delay(playerConfig.autoHideDelaySec.coerceIn(2, 10).seconds)
             controlsVisible = false
         }
     }
 
     LaunchedEffect(seekHint) {
         if (seekHint != null) {
-            delay(900.milliseconds)
+            delay(950.milliseconds)
             seekHint = null
         }
     }
@@ -177,6 +198,9 @@ fun VideoPlayerScreen(
         PlayerVideoStage(
             stream = stream,
             isFullscreen = isFullscreen,
+            isLocked = isLocked,
+            playerConfig = playerConfig,
+            systemAdjuster = systemAdjuster,
             snapshot = snapshot,
             controller = controller,
             controlsVisible = controlsVisible,
@@ -185,6 +209,7 @@ fun VideoPlayerScreen(
             dragSeekFraction = dragSeekFraction,
             downSpeedText = downSpeedText,
             peerCount = peerCount,
+            hasNextEpisode = nextEpisode != null,
             onSnapshot = { snapshot = it },
             onControllerReady = { controller = it },
             onToggleControls = {
@@ -194,6 +219,10 @@ fun VideoPlayerScreen(
             onShowControls = {
                 controlsVisible = true
                 interactionTick++
+            },
+            onToggleLock = {
+                isLocked = !isLocked
+                seekHint = if (isLocked) "已锁定屏幕" else "已解锁屏幕"
             },
             onInteract = { interactionTick++ },
             onSeekHint = { seekHint = it },
@@ -207,25 +236,27 @@ fun VideoPlayerScreen(
                 interactionTick++
             },
             onToggleFullscreen = onToggleFullscreen,
+            onNextEpisode = {
+                nextEpisode?.let { target ->
+                    haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                    onSelectVideo(target)
+                }
+            },
+            onOpenSheet = { sheet ->
+                controlsVisible = true
+                activeSheet = sheet
+            },
         )
 
         if (!isFullscreen) {
             Spacer(modifier = Modifier.height(14.dp))
 
-            GlassSegmentedTabRow(
+            MagPlayGlassSegmentedTabRow(
                 tabs = tabs,
                 selectedIndex = selectedTab.coerceIn(0, tabs.lastIndex),
-                onSelect = { idx ->
-                    if (idx != selectedTab) {
-                        haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
-                    }
-                    selectedTab = idx
-                },
+                onSelect = { idx -> selectedTab = idx },
+                isDark = isDark,
                 backdrop = backdrop,
-                style = glassStyle,
-                material = glassMaterial,
-                stroke = glassStroke,
-                surfaceAlpha = glassConfig.surfaceAlpha,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp),
@@ -278,7 +309,44 @@ fun VideoPlayerScreen(
         }
     }
 
-    // 播放页内快捷添加 Tracker
+    PlayerControlSheetHost(
+        activeSheet = activeSheet,
+        isFullscreen = isFullscreen,
+        backdrop = pageBackdrop,
+        textTracks = snapshot.textTracks,
+        isTextTrackDisabled = snapshot.isTextTrackDisabled,
+        audioTracks = snapshot.audioTracks,
+        currentSpeed = snapshot.playbackSpeed,
+        resizeMode = snapshot.resizeMode,
+        episodes = stream.siblingVideos,
+        currentFileIndex = stream.fileIndex,
+        playerConfig = playerConfig,
+        onDismiss = { activeSheet = PlayerSheetType.NONE },
+        onSelectSubtitle = { track ->
+            if (track == null) {
+                controller?.disableTextTracks()
+                onNotify("已关闭字幕")
+            } else {
+                controller?.selectTextTrack(track)
+                onNotify("字幕已切换：${track.label}")
+            }
+        },
+        onSelectAudio = { track ->
+            controller?.selectAudioTrack(track)
+            onNotify("音轨已切换：${track.label}")
+        },
+        onSelectSpeed = { speed ->
+            controller?.setSpeed(speed)
+            onNotify("倍速已切换为 ${speed}x")
+        },
+        onSelectResizeMode = { mode ->
+            controller?.setResizeMode(mode)
+        },
+        onSelectEpisode = onSelectVideo,
+        onSwitchSheet = { next -> activeSheet = next },
+        onUpdateConfig = onUpdatePlayerConfig,
+    )
+
     AddTrackersSheet(
         show = showAddTrackerSheet,
         isDark = isDark,

@@ -14,12 +14,15 @@ import platform.AVFoundation.seekToTime
 import platform.AVKit.AVPlayerViewController
 import platform.CoreMedia.CMTimeMake
 import platform.Foundation.NSURL
+import top.phj233.magplay.model.PlayerConfig
 
 @Composable
 actual fun VideoPlayerSurface(
     streamUrl: String,
     title: String,
     initialPositionMs: Long,
+    playerConfig: PlayerConfig,
+    controlsVisible: Boolean,
     onSnapshot: (PlayerUiSnapshot) -> Unit,
     onControllerReady: (PlayerController?) -> Unit,
     modifier: Modifier,

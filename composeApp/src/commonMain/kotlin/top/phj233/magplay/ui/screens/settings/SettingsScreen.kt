@@ -23,6 +23,7 @@ import top.phj233.magplay.model.ThemeMode
 import top.phj233.magplay.ui.components.GlassGroup
 import top.phj233.magplay.ui.components.GlassInsetDivider
 import top.phj233.magplay.ui.components.GlassSectionHeader
+import top.phj233.magplay.ui.components.MagPlayGlassSegmentedTabRow
 import top.phj233.magplay.ui.components.PreferenceIcon
 import top.phj233.magplay.ui.components.PrimaryGlassButton
 import top.phj233.magplay.ui.components.SecondaryGlassButton
@@ -34,7 +35,6 @@ import top.phj233.magplay.ui.theme.LocalGlassConfig
 import top.phj233.magplay.ui.theme.MagPlayPalette
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.Backdrop
-import top.yukonga.miuix.kmp.glass.GlassSegmentedTabRow
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Folder
 import top.yukonga.miuix.kmp.icon.symbol.Glasses
@@ -43,10 +43,12 @@ import top.yukonga.miuix.kmp.icon.symbol.Link
 import top.yukonga.miuix.kmp.icon.symbol.Paste
 import top.yukonga.miuix.kmp.icon.symbol.Save
 import top.yukonga.miuix.kmp.icon.symbol.Tune
+import top.yukonga.miuix.kmp.icon.symbol.Video
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
 @Composable
 fun SettingsScreen(
@@ -61,6 +63,7 @@ fun SettingsScreen(
     onDownloadDirChange: (String) -> Unit,
     onAutoDetectClipboardChange: (Boolean) -> Unit,
     onOpenGlassAppearance: () -> Unit,
+    onOpenPlayerSettings: () -> Unit,
     onOpenEnginePerformance: () -> Unit,
     onOpenTrackerManager: () -> Unit,
     onOpenAbout: () -> Unit,
@@ -89,6 +92,7 @@ fun SettingsScreen(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
+            .scrollEndHaptic()
             .imePadding(),
         contentPadding = PaddingValues(
             start = 16.dp,
@@ -105,11 +109,10 @@ fun SettingsScreen(
                     isDark = isDark,
                     contentPadding = PaddingValues(vertical = 8.dp),
                 ) {
-                    GlassSegmentedTabRow(
+                    MagPlayGlassSegmentedTabRow(
                         tabs = listOf("跟随系统", "浅色", "深色"),
                         selectedIndex = themeIndex,
                         onSelect = { idx ->
-                            haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
                             onThemeModeChange(
                                 when (idx) {
                                     1 -> ThemeMode.LIGHT
@@ -118,11 +121,8 @@ fun SettingsScreen(
                                 },
                             )
                         },
+                        isDark = isDark,
                         backdrop = backdrop,
-                        style = GlassConfigPresets.resolveStyle(isDark),
-                        material = GlassConfigPresets.resolveMaterial(glassConfig, isDark),
-                        stroke = GlassConfigPresets.resolveStroke(glassConfig, isDark),
-                        surfaceAlpha = glassConfig.surfaceAlpha,
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 8.dp),
@@ -224,6 +224,21 @@ fun SettingsScreen(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 GlassSectionHeader(title = "高级与引擎")
                 GlassGroup(isDark = isDark) {
+                    ArrowPreference(
+                        title = "播放与手势",
+                        summary = "自动隐藏 ${settings.playerConfig.autoHideDelaySec}s · 横滑/亮度/音量 · 中文字幕优化",
+                        startAction = {
+                            PreferenceIcon(
+                                icon = MiuixIcons.Symbol.Video.toImageVector(),
+                                tint = accent,
+                            )
+                        },
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                            onOpenPlayerSettings()
+                        },
+                    )
+                    GlassInsetDivider(isDark)
                     ArrowPreference(
                         title = "并发与性能参数",
                         summary = "${settings.engineConfig.peerLimit} 节点 · 窗口 ${settings.engineConfig.maxRequestWindow} · 多线程与限速",

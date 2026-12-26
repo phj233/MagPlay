@@ -43,6 +43,7 @@ import top.phj233.magplay.ui.screens.player.VideoPlayerScreen
 import top.phj233.magplay.ui.screens.settings.AboutEngineScreen
 import top.phj233.magplay.ui.screens.settings.EnginePerformanceScreen
 import top.phj233.magplay.ui.screens.settings.GlassAppearanceScreen
+import top.phj233.magplay.ui.screens.settings.PlayerSettingsScreen
 import top.phj233.magplay.ui.screens.settings.SettingsScreen
 import top.phj233.magplay.ui.screens.settings.TrackerManagerScreen
 import top.phj233.magplay.ui.state.DownloadsViewModel
@@ -148,6 +149,7 @@ fun MagPlayApp() {
         AppRoute.TrackerManager -> "Tracker 管理"
         AppRoute.EnginePerformance -> "并发与性能"
         AppRoute.GlassAppearance -> "Glass 外观预览"
+        AppRoute.PlayerSettings -> "播放与手势"
         AppRoute.AboutEngine -> "关于与引擎"
         is AppRoute.VideoPlayer -> "边下边播"
     }
@@ -345,6 +347,7 @@ fun MagPlayApp() {
                                         onDownloadDirChange = settingsVm::setDownloadDir,
                                         onAutoDetectClipboardChange = settingsVm::setAutoDetectClipboard,
                                         onOpenGlassAppearance = { push(AppRoute.GlassAppearance) },
+                                        onOpenPlayerSettings = { push(AppRoute.PlayerSettings) },
                                         onOpenEnginePerformance = { push(AppRoute.EnginePerformance) },
                                         onOpenTrackerManager = { push(AppRoute.TrackerManager) },
                                         onOpenAbout = { push(AppRoute.AboutEngine) },
@@ -432,6 +435,15 @@ fun MagPlayApp() {
                                     onReset = settingsVm::resetGlassConfig,
                                 )
 
+                                AppRoute.PlayerSettings -> PlayerSettingsScreen(
+                                    isDark = isDark,
+                                    config = settings.playerConfig,
+                                    pageBackdrop = pageBackdrop,
+                                    contentPadding = scaffoldPadding,
+                                    onUpdate = settingsVm::updatePlayerConfig,
+                                    onReset = settingsVm::resetPlayerConfig,
+                                )
+
                                 AppRoute.AboutEngine -> AboutEngineScreen(
                                     isDark = isDark,
                                     streamBaseUrl = magnetVm.streamBaseUrl(),
@@ -448,10 +460,12 @@ fun MagPlayApp() {
                                             trackers = trackers,
                                             isProbingTrackers = magnetState.isProbingTrackers,
                                             isFullscreen = isPlayerFullscreen,
+                                            playerConfig = settings.playerConfig,
                                             backdrop = contentBackdrop,
                                             pageBackdrop = pageBackdrop,
                                             contentPadding = scaffoldPadding,
                                             onToggleFullscreen = { isPlayerFullscreen = !isPlayerFullscreen },
+                                            onUpdatePlayerConfig = settingsVm::updatePlayerConfig,
                                             onRefreshStats = magnetVm::refreshActiveStream,
                                             onProbeTrackers = magnetVm::probeTrackers,
                                             onSaveProgress = magnetVm::savePlaybackProgress,

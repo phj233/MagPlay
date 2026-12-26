@@ -10,6 +10,7 @@ internal sealed interface AppRoute {
     data object TrackerManager : AppRoute
     data object EnginePerformance : AppRoute
     data object GlassAppearance : AppRoute
+    data object PlayerSettings : AppRoute
     data object AboutEngine : AppRoute
     data class VideoPlayer(val infoHash: String, val fileIndex: Int) : AppRoute
 }

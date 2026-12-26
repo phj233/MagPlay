@@ -17,6 +17,7 @@ import top.phj233.magplay.model.AppSettings
 import top.phj233.magplay.model.DefaultTrackers
 import top.phj233.magplay.model.EnginePerformanceConfig
 import top.phj233.magplay.model.GlassConfig
+import top.phj233.magplay.model.PlayerConfig
 import top.phj233.magplay.model.ThemeMode
 import top.phj233.magplay.model.TrackerEntry
 
@@ -84,6 +85,15 @@ class SettingsViewModel(
     fun resetGlassConfig() {
         settingsRepository.update { it.copy(glassConfig = GlassConfig()) }
         _statusMessage.value = "已恢复推荐 Glass 参数"
+    }
+
+    fun updatePlayerConfig(transform: (PlayerConfig) -> PlayerConfig) {
+        settingsRepository.update { it.copy(playerConfig = transform(it.playerConfig)) }
+    }
+
+    fun resetPlayerConfig() {
+        settingsRepository.update { it.copy(playerConfig = PlayerConfig()) }
+        _statusMessage.value = "已恢复默认播放与手势参数"
     }
 
     fun updateEngineConfig(

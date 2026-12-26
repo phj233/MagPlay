@@ -1,5 +1,7 @@
 package top.phj233.magplay.ui.player
 
+import android.graphics.Color as AndroidColor
+import android.graphics.Typeface
 import android.view.LayoutInflater
 import androidx.annotation.OptIn
 import androidx.compose.runtime.Composable
@@ -12,23 +14,35 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.common.C
+import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
+import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.common.Tracks
+import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.SeekParameters
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.PlayerView
+import androidx.media3.ui.SubtitleView
+import java.util.Locale
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import top.phj233.magplay.composeapp.R
+import top.phj233.magplay.model.PlayerConfig
 
 private const val MAX_RETRY_ATTEMPTS = 12
 
@@ -38,6 +52,8 @@ actual fun VideoPlayerSurface(
     streamUrl: String,
     title: String,
     initialPositionMs: Long,
+    playerConfig: PlayerConfig,
+    controlsVisible: Boolean,
     onSnapshot: (PlayerUiSnapshot) -> Unit,
     onControllerReady: (PlayerController?) -> Unit,
     modifier: Modifier,
@@ -45,9 +61,21 @@ actual fun VideoPlayerSurface(
     val context = LocalContext.current
     val currentOnSnapshot by rememberUpdatedState(onSnapshot)
     val currentOnControllerReady by rememberUpdatedState(onControllerReady)
+    val currentConfig by rememberUpdatedState(playerConfig)
     var retryCount by remember(streamUrl) { mutableIntStateOf(0) }
     var pendingRetry by remember(streamUrl) { mutableIntStateOf(0) }
     var lastError by remember(streamUrl) { mutableStateOf<String?>(null) }
+    var resizeMode by remember(streamUrl) { mutableStateOf(PlayerResizeMode.FIT) }
+    var videoWidth by remember(streamUrl) { mutableIntStateOf(0) }
+    var videoHeight by remember(streamUrl) { mutableIntStateOf(0) }
+    var audioTracks by remember(streamUrl) { mutableStateOf<List<MediaTrackInfo>>(emptyList()) }
+    var textTracks by remember(streamUrl) { mutableStateOf<List<MediaTrackInfo>>(emptyList()) }
+    var isTextDisabled by remember(streamUrl) { mutableStateOf(false) }
+
+    val thumbnailProvider = remember(streamUrl) { SeekThumbnailProvider(streamUrl) }
+    DisposableEffect(thumbnailProvider) {
+        onDispose { thumbnailProvider.release() }
+    }
 
     val player = remember(streamUrl) {
         // 边下边播本地回环连接极快，缩短连接超时并保留 30s 读取等待以容忍缺失分片；
@@ -75,6 +103,36 @@ actual fun VideoPlayerSurface(
             }
     }
 
+    fun refreshTracks(tracks: Tracks = player.currentTracks) {
+        val nextAudio = mutableListOf<MediaTrackInfo>()
+        val nextText = mutableListOf<MediaTrackInfo>()
+        tracks.groups.forEachIndexed { groupIndex, group ->
+            val type = group.type
+            if (type != C.TRACK_TYPE_AUDIO && type != C.TRACK_TYPE_TEXT) return@forEachIndexed
+            for (trackIndex in 0 until group.length) {
+                val format = group.getTrackFormat(trackIndex)
+                val info = MediaTrackInfo(
+                    groupIndex = groupIndex,
+                    trackIndex = trackIndex,
+                    id = format.id ?: "$groupIndex:$trackIndex",
+                    label = buildTrackLabel(format, type, if (type == C.TRACK_TYPE_AUDIO) nextAudio.size else nextText.size),
+                    language = format.language.orEmpty(),
+                    formatLabel = formatMimeLabel(format.sampleMimeType),
+                    isSelected = group.isTrackSelected(trackIndex),
+                    isSupported = group.isTrackSupported(trackIndex),
+                )
+                if (type == C.TRACK_TYPE_AUDIO) {
+                    nextAudio.add(info)
+                } else {
+                    nextText.add(info)
+                }
+            }
+        }
+        audioTracks = nextAudio
+        textTracks = nextText
+        isTextDisabled = player.trackSelectionParameters.disabledTrackTypes.contains(C.TRACK_TYPE_TEXT)
+    }
+
     fun emitSnapshot() {
         currentOnSnapshot(
             PlayerUiSnapshot(
@@ -84,12 +142,18 @@ actual fun VideoPlayerSurface(
                 durationMs = player.duration.takeIf { it > 0L } ?: 0L,
                 bufferedPositionMs = player.bufferedPosition.coerceAtLeast(0L),
                 playbackSpeed = player.playbackParameters.speed,
+                videoWidth = videoWidth,
+                videoHeight = videoHeight,
+                resizeMode = resizeMode,
+                audioTracks = audioTracks,
+                textTracks = textTracks,
+                isTextTrackDisabled = isTextDisabled,
                 errorMessage = lastError,
             ),
         )
     }
 
-    val controller = remember(player) {
+    val controller = remember(player, thumbnailProvider) {
         object : PlayerController {
             override fun togglePlayPause() {
                 if (player.isPlaying) player.pause() else player.play()
@@ -110,7 +174,46 @@ actual fun VideoPlayerSurface(
             }
 
             override fun setSpeed(speed: Float) {
-                player.playbackParameters = PlaybackParameters(speed)
+                player.playbackParameters = PlaybackParameters(speed.coerceIn(0.25f, 4f))
+                emitSnapshot()
+            }
+
+            override fun selectAudioTrack(track: MediaTrackInfo) {
+                val group = player.currentTracks.groups.getOrNull(track.groupIndex) ?: return
+                player.trackSelectionParameters = player.trackSelectionParameters
+                    .buildUpon()
+                    .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, false)
+                    .clearOverridesOfType(C.TRACK_TYPE_AUDIO)
+                    .addOverride(TrackSelectionOverride(group.mediaTrackGroup, listOf(track.trackIndex)))
+                    .build()
+                refreshTracks()
+                emitSnapshot()
+            }
+
+            override fun selectTextTrack(track: MediaTrackInfo) {
+                val group = player.currentTracks.groups.getOrNull(track.groupIndex) ?: return
+                player.trackSelectionParameters = player.trackSelectionParameters
+                    .buildUpon()
+                    .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                    .clearOverridesOfType(C.TRACK_TYPE_TEXT)
+                    .addOverride(TrackSelectionOverride(group.mediaTrackGroup, listOf(track.trackIndex)))
+                    .build()
+                refreshTracks()
+                emitSnapshot()
+            }
+
+            override fun disableTextTracks() {
+                player.trackSelectionParameters = player.trackSelectionParameters
+                    .buildUpon()
+                    .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+                    .clearOverridesOfType(C.TRACK_TYPE_TEXT)
+                    .build()
+                refreshTracks()
+                emitSnapshot()
+            }
+
+            override fun setResizeMode(mode: PlayerResizeMode) {
+                resizeMode = mode
                 emitSnapshot()
             }
 
@@ -124,6 +227,11 @@ actual fun VideoPlayerSurface(
                 player.prepare()
                 emitSnapshot()
             }
+
+            override suspend fun loadPreviewFrame(positionMs: Long): ImageBitmap? {
+                if (!currentConfig.enableSeekPreviewThumbnail) return null
+                return thumbnailProvider.getFrame(positionMs)
+            }
         }
     }
 
@@ -136,7 +244,6 @@ actual fun VideoPlayerSurface(
             else -> 5_000L
         }
         delay(backoffMs.milliseconds)
-        // 若等待期间用户已手动跳转或重试，则放弃过期的自动重试，避免跳回旧位置
         if (retryCount <= 0) return@LaunchedEffect
         val targetPos = player.currentPosition.takeIf { it > 0L } ?: initialPositionMs
         player.setMediaItem(MediaItem.fromUri(streamUrl))
@@ -152,7 +259,19 @@ actual fun VideoPlayerSurface(
                 if (playbackState == Player.STATE_READY) {
                     retryCount = 0
                     lastError = null
+                    refreshTracks()
                 }
+                emitSnapshot()
+            }
+
+            override fun onTracksChanged(tracks: Tracks) {
+                refreshTracks(tracks)
+                emitSnapshot()
+            }
+
+            override fun onVideoSizeChanged(videoSize: VideoSize) {
+                videoWidth = videoSize.width
+                videoHeight = videoSize.height
                 emitSnapshot()
             }
 
@@ -196,13 +315,112 @@ actual fun VideoPlayerSurface(
             val view = LayoutInflater.from(ctx)
                 .inflate(R.layout.magplay_player_view, null, false) as PlayerView
             view.player = player
+            applySubtitleConfig(view.subtitleView, playerConfig, controlsVisible)
             view
         },
         update = { view ->
             if (view.player != player) {
                 view.player = player
             }
+            val targetResize = when (resizeMode) {
+                PlayerResizeMode.FIT -> AspectRatioFrameLayout.RESIZE_MODE_FIT
+                PlayerResizeMode.ZOOM -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                PlayerResizeMode.FILL -> AspectRatioFrameLayout.RESIZE_MODE_FILL
+            }
+            if (view.resizeMode != targetResize) {
+                view.resizeMode = targetResize
+            }
+            applySubtitleConfig(view.subtitleView, playerConfig, controlsVisible)
         },
         modifier = modifier,
     )
+}
+
+/**
+ * 针对 MKV 内嵌中文 ASS/SSA 与 SRT 字幕配置清晰的系统 CJK 回退字体、样式开关与控制栏避让距离。
+ */
+@OptIn(UnstableApi::class)
+private fun applySubtitleConfig(
+    subtitleView: SubtitleView?,
+    config: PlayerConfig,
+    controlsVisible: Boolean,
+) {
+    val view = subtitleView ?: return
+    val applyEmbedded = !config.subtitleIgnoreEmbeddedStyles
+    view.setApplyEmbeddedStyles(applyEmbedded)
+    view.setApplyEmbeddedFontSizes(applyEmbedded)
+
+    val scale = (config.subtitleScalePercent.coerceIn(70, 160)) / 100f
+    view.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * scale)
+
+    val bgColor = if (config.subtitleShowBackground) {
+        AndroidColor.argb(136, 0, 0, 0)
+    } else {
+        AndroidColor.TRANSPARENT
+    }
+    view.setStyle(
+        CaptionStyleCompat(
+            AndroidColor.WHITE,
+            bgColor,
+            AndroidColor.TRANSPARENT,
+            CaptionStyleCompat.EDGE_TYPE_OUTLINE,
+            AndroidColor.BLACK,
+            Typeface.SANS_SERIF,
+        ),
+    )
+    // 控制栏显示时抬高字幕位置，避免与底部进度条重叠
+    view.setBottomPaddingFraction(if (controlsVisible) 0.16f else 0.06f)
+}
+
+private fun buildTrackLabel(format: Format, type: Int, index: Int): String {
+    val langName = formatLanguageName(format.language)
+    val explicitLabel = format.label?.trim()?.takeIf { it.isNotBlank() }
+    val base = when {
+        explicitLabel != null && langName.isNotBlank() && !explicitLabel.contains(langName, ignoreCase = true) ->
+            "$explicitLabel ($langName)"
+        explicitLabel != null -> explicitLabel
+        langName.isNotBlank() -> langName
+        type == C.TRACK_TYPE_AUDIO -> "音轨 ${index + 1}"
+        else -> "字幕 ${index + 1}"
+    }
+    val fmt = formatMimeLabel(format.sampleMimeType)
+    return if (fmt.isNotBlank()) "$base · $fmt" else base
+}
+
+private fun formatLanguageName(raw: String?): String {
+    val code = raw?.trim()?.lowercase()?.takeIf { it.isNotBlank() && it != "und" } ?: return ""
+    return when {
+        code.startsWith("zh-hans") || code == "chs" || code == "chi" || code == "zho" || code == "sc" -> "简体中文"
+        code.startsWith("zh-hant") || code == "cht" || code == "tc" -> "繁体中文"
+        code.startsWith("zh") -> "中文"
+        code.startsWith("ja") || code == "jpn" -> "日语"
+        code.startsWith("en") || code == "eng" -> "英语"
+        code.startsWith("ko") || code == "kor" -> "韩语"
+        else -> try {
+            Locale.forLanguageTag(code).getDisplayLanguage(Locale.SIMPLIFIED_CHINESE)
+                .takeIf { it.isNotBlank() } ?: code.uppercase()
+        } catch (_: Exception) {
+            code.uppercase()
+        }
+    }
+}
+
+private fun formatMimeLabel(mime: String?): String = when (mime) {
+    MimeTypes.TEXT_SSA -> "ASS/SSA"
+    MimeTypes.APPLICATION_SUBRIP -> "SRT"
+    MimeTypes.TEXT_VTT -> "WebVTT"
+    MimeTypes.APPLICATION_PGS -> "PGS"
+    MimeTypes.APPLICATION_VOBSUB -> "VobSub"
+    MimeTypes.APPLICATION_TTML -> "TTML"
+    MimeTypes.APPLICATION_DVBSUBS -> "DVB"
+    MimeTypes.AUDIO_AAC -> "AAC"
+    MimeTypes.AUDIO_OPUS -> "Opus"
+    MimeTypes.AUDIO_FLAC -> "FLAC"
+    MimeTypes.AUDIO_MPEG -> "MP3"
+    MimeTypes.AUDIO_VORBIS -> "Vorbis"
+    MimeTypes.AUDIO_AC3 -> "AC3"
+    MimeTypes.AUDIO_E_AC3, MimeTypes.AUDIO_E_AC3_JOC -> "EAC3"
+    MimeTypes.AUDIO_DTS, MimeTypes.AUDIO_DTS_HD, MimeTypes.AUDIO_DTS_EXPRESS -> "DTS"
+    MimeTypes.AUDIO_TRUEHD -> "TrueHD"
+    else -> mime?.substringAfter('/')?.uppercase().orEmpty()
 }
