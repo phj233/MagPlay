@@ -17,6 +17,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 import top.phj233.magplay.model.EnginePerformanceConfig
+import top.phj233.magplay.ui.components.GlassBadge
 import top.phj233.magplay.ui.components.GlassGroup
 import top.phj233.magplay.ui.components.GlassInsetDivider
 import top.phj233.magplay.ui.components.GlassSectionHeader
@@ -49,7 +50,7 @@ internal fun EngineClientIdentitySection(
             title = "客户端身份标识",
             trailing = {
                 val label = config.resolveClientIdentity().first ?: "rqbit 9.1.0"
-                StatusTag(text = label, color = accent)
+                GlassBadge(text = label, tint = accent)
             },
         )
         GlassGroup(isDark = isDark) {

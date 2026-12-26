@@ -1,9 +1,7 @@
 package top.phj233.magplay.ui.screens.player
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -13,8 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -22,7 +18,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -30,24 +25,24 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import top.phj233.magplay.model.PeerInfo
+import top.phj233.magplay.ui.components.GlassBadge
 import top.phj233.magplay.ui.components.GlassEmptyState
 import top.phj233.magplay.ui.components.GlassGroup
 import top.phj233.magplay.ui.components.GlassInsetDivider
+import top.phj233.magplay.ui.components.MagPlayGlassIconButton
 import top.phj233.magplay.ui.state.ActiveStreamState
-import top.phj233.magplay.ui.theme.GlassConfigPresets
-import top.phj233.magplay.ui.theme.LocalGlassConfig
 import top.phj233.magplay.ui.theme.MagPlayPalette
 import top.phj233.magplay.util.FormatUtils
 import top.phj233.magplay.util.IpGeoUtils
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.Backdrop
-import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Link
 import top.yukonga.miuix.kmp.icon.symbol.Refresh
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
 private enum class PeerSortMode(val label: String) {
     DOWN_SPEED("下载↓"),
@@ -70,7 +65,6 @@ internal fun PlayerPeersTab(
     onRefresh: () -> Unit,
 ) {
     val haptic = LocalHapticFeedback.current
-    val glassConfig = LocalGlassConfig.current
     val accent = MagPlayPalette.accent(isDark)
     val task = stream.task
     val totalPieces = stream.pieceMap?.totalPieces ?: 0
@@ -95,7 +89,9 @@ internal fun PlayerPeersTab(
     }
 
     LazyColumn(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .scrollEndHaptic(),
         contentPadding = PaddingValues(
             start = 16.dp,
             end = 16.dp,
@@ -125,35 +121,21 @@ internal fun PlayerPeersTab(
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         )
                     }
-                    // 轻点切换排序维度（下载/上传速度、累计流量、已提供分片）
-                    Box(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(accent.copy(alpha = 0.14f))
-                            .clickable {
-                                val entries = PeerSortMode.entries
-                                sortMode = entries[(sortMode.ordinal + 1) % entries.size]
-                                haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
-                            }
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
-                    ) {
-                        Text(
-                            text = sortMode.label,
-                            style = MiuixTheme.textStyles.footnote2.copy(fontWeight = FontWeight.SemiBold),
-                            color = accent,
-                        )
-                    }
-                    GlassIconButton(
+                    // 轻点切换排序维度（下载/上传速度、完成率、累计流量、已提供分片）
+                    GlassBadge(
+                        text = sortMode.label,
+                        tint = accent,
                         onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
-                            onRefresh()
+                            val entries = PeerSortMode.entries
+                            sortMode = entries[(sortMode.ordinal + 1) % entries.size]
+                            haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
                         },
+                    )
+                    MagPlayGlassIconButton(
+                        isDark = isDark,
                         backdrop = backdrop,
-                        style = GlassConfigPresets.resolveStyle(isDark),
-                        material = GlassConfigPresets.resolveMaterial(glassConfig, isDark),
-                        stroke = GlassConfigPresets.resolveStroke(glassConfig, isDark),
-                        surfaceAlpha = glassConfig.surfaceAlpha,
                         size = 38.dp,
+                        onClick = onRefresh,
                     ) {
                         Icon(
                             imageVector = MiuixIcons.Symbol.Refresh.toImageVector(),
@@ -219,43 +201,22 @@ private fun PeerRow(
                     color = MiuixTheme.colorScheme.onBackground,
                     modifier = Modifier.weight(1f, fill = false),
                 )
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(5.dp))
-                        .background(accent.copy(alpha = 0.14f))
-                        .padding(horizontal = 5.dp, vertical = 1.dp),
-                ) {
-                    Text(
-                        text = peer.connKind,
-                        style = MiuixTheme.textStyles.footnote2,
-                        color = accent,
-                    )
-                }
+                GlassBadge(
+                    text = peer.connKind,
+                    tint = accent,
+                )
                 if (peer.totalPieces > 0 || peer.isSeeder) {
                     val pct = (peer.completionProgress * 100f).toInt().coerceIn(0, 100)
                     val completionLabel = if (peer.isSeeder) "做种 100%" else "$pct%"
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(5.dp))
-                            .background(
-                                if (peer.isSeeder) {
-                                    MagPlayPalette.success(isDark).copy(alpha = 0.16f)
-                                } else {
-                                    badgeBg
-                                },
-                            )
-                            .padding(horizontal = 5.dp, vertical = 1.dp),
-                    ) {
-                        Text(
-                            text = completionLabel,
-                            style = MiuixTheme.textStyles.footnote2.copy(fontWeight = FontWeight.Medium),
-                            color = if (peer.isSeeder) {
-                                MagPlayPalette.success(isDark)
-                            } else {
-                                MiuixTheme.colorScheme.onBackground
-                            },
-                        )
-                    }
+                    GlassBadge(
+                        text = completionLabel,
+                        tint = if (peer.isSeeder) MagPlayPalette.success(isDark) else MiuixTheme.colorScheme.onBackground,
+                        backgroundColor = if (peer.isSeeder) {
+                            MagPlayPalette.success(isDark).copy(alpha = 0.16f)
+                        } else {
+                            badgeBg
+                        },
+                    )
                 }
                 if (peer.checkedPieces > 0) {
                     val pieceLabel = if (totalPieces > 0) {
@@ -266,18 +227,11 @@ private fun PeerRow(
                     } else {
                         "已供 ${peer.checkedPieces} 块"
                     }
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(5.dp))
-                            .background(badgeBg)
-                            .padding(horizontal = 5.dp, vertical = 1.dp),
-                    ) {
-                        Text(
-                            text = pieceLabel,
-                            style = MiuixTheme.textStyles.footnote2,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        )
-                    }
+                    GlassBadge(
+                        text = pieceLabel,
+                        tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        backgroundColor = badgeBg,
+                    )
                 }
             }
             val locationLabel = when {

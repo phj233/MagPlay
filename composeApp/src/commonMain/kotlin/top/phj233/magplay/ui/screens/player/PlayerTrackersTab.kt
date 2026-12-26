@@ -15,30 +15,27 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import top.phj233.magplay.model.TrackerEntry
 import top.phj233.magplay.ui.components.GlassEmptyState
 import top.phj233.magplay.ui.components.GlassGroup
 import top.phj233.magplay.ui.components.GlassInsetDivider
+import top.phj233.magplay.ui.components.MagPlayGlassIconButton
 import top.phj233.magplay.ui.components.PreferenceIcon
 import top.phj233.magplay.ui.components.TrackerRow
 import top.phj233.magplay.ui.components.formatTrackerSummarySubtitle
-import top.phj233.magplay.ui.theme.GlassConfigPresets
-import top.phj233.magplay.ui.theme.LocalGlassConfig
 import top.phj233.magplay.ui.theme.MagPlayPalette
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.Backdrop
-import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Add
 import top.yukonga.miuix.kmp.icon.symbol.Link
 import top.yukonga.miuix.kmp.icon.symbol.Refresh
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
 @Composable
 internal fun PlayerTrackersTab(
@@ -52,11 +49,6 @@ internal fun PlayerTrackersTab(
     onToggleTracker: (String) -> Unit,
     onRemoveTracker: (String) -> Unit,
 ) {
-    val haptic = LocalHapticFeedback.current
-    val glassConfig = LocalGlassConfig.current
-    val glassStyle = GlassConfigPresets.resolveStyle(isDark)
-    val glassMaterial = GlassConfigPresets.resolveMaterial(glassConfig, isDark)
-    val glassStroke = GlassConfigPresets.resolveStroke(glassConfig, isDark)
     val accent = MagPlayPalette.accent(isDark)
     val enabledCount = trackers.count { it.enabled }
     val baseSummary = formatTrackerSummarySubtitle(trackers, defaultText = "修改后自动探测并更新节点")
@@ -93,17 +85,11 @@ internal fun PlayerTrackersTab(
                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     )
                 }
-                GlassIconButton(
-                    onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
-                        onAddClick()
-                    },
+                MagPlayGlassIconButton(
+                    isDark = isDark,
                     backdrop = backdrop,
-                    style = glassStyle,
-                    material = glassMaterial,
-                    stroke = glassStroke,
-                    surfaceAlpha = glassConfig.surfaceAlpha,
                     size = 38.dp,
+                    onClick = onAddClick,
                 ) {
                     Icon(
                         imageVector = MiuixIcons.Symbol.Add.toImageVector(),
@@ -112,17 +98,11 @@ internal fun PlayerTrackersTab(
                         modifier = Modifier.size(18.dp),
                     )
                 }
-                GlassIconButton(
-                    onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
-                        onReannounce()
-                    },
+                MagPlayGlassIconButton(
+                    isDark = isDark,
                     backdrop = backdrop,
-                    style = glassStyle,
-                    material = glassMaterial,
-                    stroke = glassStroke,
-                    surfaceAlpha = glassConfig.surfaceAlpha,
                     size = 38.dp,
+                    onClick = onReannounce,
                 ) {
                     Icon(
                         imageVector = MiuixIcons.Symbol.Refresh.toImageVector(),
@@ -151,7 +131,9 @@ internal fun PlayerTrackersTab(
                 modifier = Modifier.weight(1f, fill = false),
             ) {
                 LazyColumn(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .scrollEndHaptic(),
                     // 底部留白放进列表内边距，避免外层裁切导致卡片下方出现大片空白
                     contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding() + 16.dp),
                 ) {

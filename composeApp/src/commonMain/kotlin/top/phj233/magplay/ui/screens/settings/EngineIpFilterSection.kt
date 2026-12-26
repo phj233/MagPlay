@@ -15,6 +15,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 import top.phj233.magplay.model.EnginePerformanceConfig
+import top.phj233.magplay.ui.components.GlassBadge
 import top.phj233.magplay.ui.components.GlassGroup
 import top.phj233.magplay.ui.components.GlassSectionHeader
 import top.phj233.magplay.ui.components.SecondaryGlassButton
@@ -49,7 +50,7 @@ internal fun EngineIpFilterSection(
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         GlassSectionHeader(
             title = "IP 过滤列表",
-            trailing = { StatusTag(text = "空队列热重载", color = accent) },
+            trailing = { GlassBadge(text = "空队列热重载", tint = accent) },
         )
         GlassGroup(
             isDark = isDark,

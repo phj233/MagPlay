@@ -28,14 +28,14 @@ import top.phj233.magplay.ui.components.GlassEmptyState
 import top.phj233.magplay.ui.components.GlassGroup
 import top.phj233.magplay.ui.components.GlassInsetDivider
 import top.phj233.magplay.ui.components.GlassSectionHeader
+import top.phj233.magplay.ui.components.MagPlayGlassIconButton
+import top.phj233.magplay.ui.components.MagPlayGlassSegmentedTabRow
 import top.phj233.magplay.ui.theme.MagPlayPalette
 import top.phj233.magplay.util.FormatUtils
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.Backdrop
-import top.yukonga.miuix.kmp.glass.GlassIconButton
-import top.yukonga.miuix.kmp.glass.GlassSegmentedTabRow
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Download
 import top.yukonga.miuix.kmp.icon.symbol.Pause
@@ -43,6 +43,7 @@ import top.yukonga.miuix.kmp.icon.symbol.Play
 import top.yukonga.miuix.kmp.icon.symbol.Refresh
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
 @Composable
 fun DownloadsScreen(
@@ -71,7 +72,9 @@ fun DownloadsScreen(
     val totalUp = tasks.sumOf { it.uploadSpeedBytesPerSec }
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier
+            .fillMaxSize()
+            .scrollEndHaptic(),
         contentPadding = PaddingValues(
             start = 16.dp,
             end = 16.dp,
@@ -120,10 +123,11 @@ fun DownloadsScreen(
             }
 
             item {
-                GlassSegmentedTabRow(
+                MagPlayGlassSegmentedTabRow(
                     tabs = listOf("全部", "进行中", "已暂停", "已完成"),
                     selectedIndex = filterIndex,
                     onSelect = { filterIndex = it },
+                    isDark = isDark,
                     backdrop = backdrop,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -191,10 +195,11 @@ fun DownloadsScreen(
                                     )
                                 }
                                 Spacer(modifier = Modifier.width(6.dp))
-                                GlassIconButton(
-                                    onClick = { onTogglePause(task) },
+                                MagPlayGlassIconButton(
+                                    isDark = isDark,
                                     backdrop = backdrop,
                                     size = 38.dp,
+                                    onClick = { onTogglePause(task) },
                                 ) {
                                     Icon(
                                         imageVector = if (task.state == DownloadState.PAUSED) {
@@ -208,10 +213,11 @@ fun DownloadsScreen(
                                     )
                                 }
                                 Spacer(modifier = Modifier.width(6.dp))
-                                GlassIconButton(
-                                    onClick = { onReannounce(task) },
+                                MagPlayGlassIconButton(
+                                    isDark = isDark,
                                     backdrop = backdrop,
                                     size = 38.dp,
+                                    onClick = { onReannounce(task) },
                                 ) {
                                     Icon(
                                         imageVector = MiuixIcons.Symbol.Refresh.toImageVector(),

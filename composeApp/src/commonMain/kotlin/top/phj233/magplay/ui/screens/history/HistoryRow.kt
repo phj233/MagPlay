@@ -16,12 +16,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import top.phj233.magplay.model.MagnetHistory
+import top.phj233.magplay.ui.components.MagPlayGlassIconButton
 import top.phj233.magplay.ui.theme.MagPlayPalette
 import top.phj233.magplay.util.FormatUtils
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.Backdrop
-import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Delete
 import top.yukonga.miuix.kmp.icon.symbol.Edit
@@ -76,10 +76,11 @@ internal fun HistoryRow(
             )
         }
         Spacer(modifier = Modifier.width(6.dp))
-        GlassIconButton(
-            onClick = onEdit,
+        MagPlayGlassIconButton(
+            isDark = isDark,
             backdrop = backdrop,
             size = 40.dp,
+            onClick = onEdit,
         ) {
             Icon(
                 imageVector = MiuixIcons.Symbol.Edit.toImageVector(),
@@ -89,10 +90,11 @@ internal fun HistoryRow(
             )
         }
         Spacer(modifier = Modifier.width(6.dp))
-        GlassIconButton(
-            onClick = onDelete,
+        MagPlayGlassIconButton(
+            isDark = isDark,
             backdrop = backdrop,
             size = 40.dp,
+            onClick = onDelete,
         ) {
             Icon(
                 imageVector = MiuixIcons.Symbol.Delete.toImageVector(),

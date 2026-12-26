@@ -33,6 +33,7 @@ import top.phj233.magplay.ui.components.GlassGroup
 import top.phj233.magplay.ui.components.GlassInsetDivider
 import top.phj233.magplay.ui.components.GlassKeyValueRow
 import top.phj233.magplay.ui.components.GlassSectionHeader
+import top.phj233.magplay.ui.components.MagPlayGlassIconButton
 import top.phj233.magplay.ui.components.PrimaryGlassButton
 import top.phj233.magplay.ui.components.SecondaryGlassButton
 import top.phj233.magplay.ui.theme.MagPlayPalette
@@ -42,13 +43,13 @@ import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.glass.GlassDialog
-import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Download
 import top.yukonga.miuix.kmp.icon.symbol.Play
 import top.yukonga.miuix.kmp.icon.symbol.Refresh
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
 /**
  * 二级页面：单个下载任务详情，支持查看文件列表、直达三级播放器、手动重新汇报与删除选项。
@@ -79,7 +80,9 @@ fun DownloadDetailScreen(
     }
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier
+            .fillMaxSize()
+            .scrollEndHaptic(),
         contentPadding = PaddingValues(
             start = 16.dp,
             end = 16.dp,
@@ -149,9 +152,10 @@ fun DownloadDetailScreen(
                             onClick = { showDeleteDialog = true },
                             modifier = Modifier.weight(0.8f),
                         )
-                        GlassIconButton(
-                            onClick = { onReannounce(task) },
+                        MagPlayGlassIconButton(
+                            isDark = isDark,
                             backdrop = backdrop,
+                            onClick = { onReannounce(task) },
                         ) {
                             Icon(
                                 imageVector = MiuixIcons.Symbol.Refresh.toImageVector(),

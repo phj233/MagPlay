@@ -25,18 +25,19 @@ import top.phj233.magplay.ui.components.GlassEmptyState
 import top.phj233.magplay.ui.components.GlassGroup
 import top.phj233.magplay.ui.components.GlassInsetDivider
 import top.phj233.magplay.ui.components.GlassSectionHeader
+import top.phj233.magplay.ui.components.MagPlayGlassIconButton
+import top.phj233.magplay.ui.components.MagPlayGlassSegmentedTabRow
 import top.phj233.magplay.ui.components.TranslucentGlassInput
 import top.phj233.magplay.ui.theme.MagPlayPalette
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.blur.Backdrop
-import top.yukonga.miuix.kmp.glass.GlassIconButton
-import top.yukonga.miuix.kmp.glass.GlassSegmentedTabRow
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Add
 import top.yukonga.miuix.kmp.icon.symbol.Recent
 import top.yukonga.miuix.kmp.icon.symbol.Search
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
 @Composable
 fun HistoryScreen(
@@ -74,6 +75,7 @@ fun HistoryScreen(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
+            .scrollEndHaptic()
             .imePadding(),
         contentPadding = PaddingValues(
             start = 16.dp,
@@ -103,9 +105,10 @@ fun HistoryScreen(
                     },
                     modifier = Modifier.weight(1f),
                 )
-                GlassIconButton(
-                    onClick = { showAddSheet = true },
+                MagPlayGlassIconButton(
+                    isDark = isDark,
                     backdrop = backdrop,
+                    onClick = { showAddSheet = true },
                 ) {
                     Icon(
                         imageVector = MiuixIcons.Symbol.Add.toImageVector(),
@@ -118,10 +121,11 @@ fun HistoryScreen(
 
         if (items.isNotEmpty()) {
             item {
-                GlassSegmentedTabRow(
+                MagPlayGlassSegmentedTabRow(
                     tabs = listOf("全部", "有备注", "多文件"),
                     selectedIndex = filterIndex,
                     onSelect = { filterIndex = it },
+                    isDark = isDark,
                     backdrop = backdrop,
                     modifier = Modifier.fillMaxWidth(),
                 )

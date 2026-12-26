@@ -28,6 +28,8 @@ import top.phj233.magplay.ui.components.GlassGroup
 import top.phj233.magplay.ui.components.GlassInsetDivider
 import top.phj233.magplay.ui.components.GlassKeyValueRow
 import top.phj233.magplay.ui.components.GlassSectionHeader
+import top.phj233.magplay.ui.components.MagPlayGlassIconButton
+import top.phj233.magplay.ui.components.MagPlayGlassSegmentedTabRow
 import top.phj233.magplay.ui.components.PrimaryGlassButton
 import top.phj233.magplay.ui.components.SecondaryGlassButton
 import top.phj233.magplay.ui.platform.rememberClipboardWriter
@@ -38,8 +40,6 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.Backdrop
-import top.yukonga.miuix.kmp.glass.GlassIconButton
-import top.yukonga.miuix.kmp.glass.GlassSegmentedTabRow
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Copy
 import top.yukonga.miuix.kmp.icon.symbol.Download
@@ -50,6 +50,7 @@ import top.yukonga.miuix.kmp.icon.symbol.Search
 import top.yukonga.miuix.kmp.icon.symbol.Video
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
 @Composable
 fun ParseScreen(
@@ -68,7 +69,9 @@ fun ParseScreen(
     val accent = MagPlayPalette.accent(isDark)
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier
+            .fillMaxSize()
+            .scrollEndHaptic(),
         contentPadding = PaddingValues(
             start = 16.dp,
             end = 16.dp,
@@ -216,9 +219,10 @@ fun ParseScreen(
                                     modifier = Modifier.weight(1f),
                                 )
                                 if (isManaged) {
-                                    GlassIconButton(
-                                        onClick = { onReannounce(info.infoHash) },
+                                    MagPlayGlassIconButton(
+                                        isDark = isDark,
                                         backdrop = backdrop,
+                                        onClick = { onReannounce(info.infoHash) },
                                     ) {
                                         Icon(
                                             imageVector = MiuixIcons.Symbol.Refresh.toImageVector(),
@@ -234,10 +238,11 @@ fun ParseScreen(
 
                 if (videoCount > 0 && videoCount < info.files.size) {
                     item {
-                        GlassSegmentedTabRow(
+                        MagPlayGlassSegmentedTabRow(
                             tabs = listOf("全部 (${info.files.size})", "视频 ($videoCount)"),
                             selectedIndex = filterIndex,
                             onSelect = { filterIndex = it },
+                            isDark = isDark,
                             backdrop = backdrop,
                             modifier = Modifier.fillMaxWidth(),
                         )
@@ -286,10 +291,11 @@ fun ParseScreen(
                                     )
                                 }
                                 Spacer(modifier = Modifier.width(6.dp))
-                                GlassIconButton(
-                                    onClick = { onDownloadFile(info, file.index) },
+                                MagPlayGlassIconButton(
+                                    isDark = isDark,
                                     backdrop = backdrop,
                                     size = 38.dp,
+                                    onClick = { onDownloadFile(info, file.index) },
                                 ) {
                                     Icon(
                                         imageVector = MiuixIcons.Symbol.Download.toImageVector(),
@@ -300,10 +306,11 @@ fun ParseScreen(
                                 }
                                 if (file.isVideo) {
                                     Spacer(modifier = Modifier.width(6.dp))
-                                    GlassIconButton(
-                                        onClick = { onStreamFile(info, file.index) },
+                                    MagPlayGlassIconButton(
+                                        isDark = isDark,
                                         backdrop = backdrop,
                                         size = 38.dp,
+                                        onClick = { onStreamFile(info, file.index) },
                                     ) {
                                         Icon(
                                             imageVector = MiuixIcons.Symbol.Video.toImageVector(),

@@ -19,21 +19,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import top.phj233.magplay.model.TrackerEntry
 import top.phj233.magplay.model.TrackerStatus
-import top.phj233.magplay.ui.theme.GlassConfigPresets
-import top.phj233.magplay.ui.theme.LocalGlassConfig
 import top.phj233.magplay.ui.theme.MagPlayPalette
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.glass.GlassBottomSheet
-import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Delete
 import top.yukonga.miuix.kmp.symbol.toImageVector
@@ -75,8 +71,6 @@ fun TrackerRow(
     onRemove: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val glassConfig = LocalGlassConfig.current
-    val haptic = LocalHapticFeedback.current
     val mutedColor = MiuixTheme.colorScheme.onSurfaceVariantSummary
     val (statusColor, statusText) = when {
         !entry.enabled -> mutedColor.copy(alpha = 0.65f) to "已停用"
@@ -136,17 +130,12 @@ fun TrackerRow(
             onCheckedChange = { onToggle() },
         )
         Spacer(modifier = Modifier.width(6.dp))
-        GlassIconButton(
-            onClick = {
-                haptic.performHapticFeedback(HapticFeedbackType.Reject)
-                onRemove()
-            },
+        MagPlayGlassIconButton(
+            isDark = isDark,
             backdrop = backdrop,
-            style = GlassConfigPresets.resolveStyle(isDark),
-            material = GlassConfigPresets.resolveMaterial(glassConfig, isDark),
-            stroke = GlassConfigPresets.resolveStroke(glassConfig, isDark),
-            surfaceAlpha = glassConfig.surfaceAlpha,
             size = 38.dp,
+            hapticType = HapticFeedbackType.Reject,
+            onClick = onRemove,
         ) {
             Icon(
                 imageVector = MiuixIcons.Symbol.Delete.toImageVector(),

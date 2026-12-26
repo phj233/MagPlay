@@ -1,8 +1,6 @@
 package top.phj233.magplay.ui.screens.settings
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -11,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
@@ -19,23 +16,22 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 import top.phj233.magplay.model.EnginePerformanceConfig
+import top.phj233.magplay.ui.components.GlassBadge
 import top.phj233.magplay.ui.components.GlassGroup
 import top.phj233.magplay.ui.components.GlassInsetDivider
+import top.phj233.magplay.ui.components.GlassIntSliderRow
 import top.phj233.magplay.ui.components.GlassSectionHeader
 import top.phj233.magplay.ui.components.PreferenceIcon
 import top.phj233.magplay.ui.components.PrimaryGlassButton
 import top.phj233.magplay.ui.components.SecondaryGlassButton
 import top.phj233.magplay.ui.components.TranslucentGlassInput
 import top.phj233.magplay.ui.theme.MagPlayPalette
-import top.yukonga.miuix.kmp.basic.Slider
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
@@ -47,6 +43,7 @@ import top.yukonga.miuix.kmp.icon.symbol.Tune
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
 /**
  * 二级页面：librqbit 并发与性能参数调节。
@@ -79,6 +76,7 @@ fun EnginePerformanceScreen(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
+            .scrollEndHaptic()
             .imePadding(),
         contentPadding = PaddingValues(
             start = 16.dp,
@@ -167,7 +165,7 @@ fun EnginePerformanceScreen(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 GlassSectionHeader(
                     title = "P2P 发现与协议",
-                    trailing = { StatusTag(text = "PEX 常开", color = accent) },
+                    trailing = { GlassBadge(text = "PEX 常开", tint = accent) },
                 )
                 GlassGroup(isDark = isDark) {
                     SwitchPreference(
@@ -220,12 +218,12 @@ fun EnginePerformanceScreen(
                         },
                     )
                     GlassInsetDivider(isDark)
-                    ConcurrencySliderRow(
+                    GlassIntSliderRow(
                         title = "节点连接超时",
                         summary = "弱网下调小可更快淘汰死节点，把连接槽留给快节点",
                         valueText = "${config.connectTimeoutSec} 秒",
-                        value = config.connectTimeoutSec.toFloat(),
-                        valueRange = 3f..20f,
+                        value = config.connectTimeoutSec,
+                        valueRange = 3..20,
                         step = 1,
                         accent = accent,
                         onValueChange = { next ->
@@ -299,15 +297,15 @@ fun EnginePerformanceScreen(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 GlassSectionHeader(
                     title = "并发连接",
-                    trailing = { StatusTag(text = "空队列热重载", color = accent) },
+                    trailing = { GlassBadge(text = "空队列热重载", tint = accent) },
                 )
                 GlassGroup(isDark = isDark) {
-                    ConcurrencySliderRow(
+                    GlassIntSliderRow(
                         title = "最大并发节点数 (Peer Limit)",
                         summary = "单任务同时连接的节点上限，热门资源调高可提升速度",
                         valueText = "${config.peerLimit} 个",
-                        value = config.peerLimit.toFloat(),
-                        valueRange = 16f..256f,
+                        value = config.peerLimit,
+                        valueRange = 16..256,
                         step = 8,
                         accent = accent,
                         onValueChange = { next ->
@@ -315,12 +313,12 @@ fun EnginePerformanceScreen(
                         },
                     )
                     GlassInsetDivider(isDark)
-                    ConcurrencySliderRow(
+                    GlassIntSliderRow(
                         title = "单节点请求窗口",
                         summary = "单 Peer 流水线并发请求数，越小边下边播 Seek 越快",
                         valueText = "${config.maxRequestWindow}",
-                        value = config.maxRequestWindow.toFloat(),
-                        valueRange = 16f..512f,
+                        value = config.maxRequestWindow,
+                        valueRange = 16..512,
                         step = 16,
                         accent = accent,
                         onValueChange = { next ->
@@ -328,12 +326,12 @@ fun EnginePerformanceScreen(
                         },
                     )
                     GlassInsetDivider(isDark)
-                    ConcurrencySliderRow(
+                    GlassIntSliderRow(
                         title = "并发初始化任务数",
                         summary = "同时解析元数据与校验本地分片的任务上限",
                         valueText = "${config.concurrentInitLimit} 个",
-                        value = config.concurrentInitLimit.toFloat(),
-                        valueRange = 1f..16f,
+                        value = config.concurrentInitLimit,
+                        valueRange = 1..16,
                         step = 1,
                         accent = accent,
                         onValueChange = { next ->
@@ -349,15 +347,15 @@ fun EnginePerformanceScreen(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 GlassSectionHeader(
                     title = "多线程调度",
-                    trailing = { StatusTag(text = "空队列热重载", color = accent) },
+                    trailing = { GlassBadge(text = "空队列热重载", tint = accent) },
                 )
                 GlassGroup(isDark = isDark) {
-                    ConcurrencySliderRow(
+                    GlassIntSliderRow(
                         title = "Tokio 网络工作线程",
                         summary = "0 为自动按设备 CPU 核心数分配异步 I/O 线程",
                         valueText = if (config.tokioWorkerThreads == 0) "自动" else "${config.tokioWorkerThreads} 线程",
-                        value = config.tokioWorkerThreads.toFloat(),
-                        valueRange = 0f..16f,
+                        value = config.tokioWorkerThreads,
+                        valueRange = 0..16,
                         step = 1,
                         accent = accent,
                         onValueChange = { next ->
@@ -365,12 +363,12 @@ fun EnginePerformanceScreen(
                         },
                     )
                     GlassInsetDivider(isDark)
-                    ConcurrencySliderRow(
+                    GlassIntSliderRow(
                         title = "磁盘读写与校验线程",
                         summary = "0 为引擎默认，高带宽 NVMe/UFS 可适当调大",
                         valueText = if (config.blockingWorkerThreads == 0) "默认" else "${config.blockingWorkerThreads} 线程",
-                        value = config.blockingWorkerThreads.toFloat(),
-                        valueRange = 0f..32f,
+                        value = config.blockingWorkerThreads,
+                        valueRange = 0..32,
                         step = 2,
                         accent = accent,
                         onValueChange = { next ->
@@ -386,15 +384,15 @@ fun EnginePerformanceScreen(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 GlassSectionHeader(
                     title = "传输限速",
-                    trailing = { StatusTag(text = "即时生效", color = MagPlayPalette.success(isDark)) },
+                    trailing = { GlassBadge(text = "即时生效", tint = MagPlayPalette.success(isDark)) },
                 )
                 GlassGroup(isDark = isDark) {
-                    ConcurrencySliderRow(
+                    GlassIntSliderRow(
                         title = "全局下载限速",
                         summary = "0 为不限速，可避免占满家庭局域网带宽",
                         valueText = formatLimitKBps(config.downloadLimitKBps),
-                        value = config.downloadLimitKBps.toFloat(),
-                        valueRange = 0f..51200f,
+                        value = config.downloadLimitKBps,
+                        valueRange = 0..51200,
                         step = 512,
                         accent = MagPlayPalette.success(isDark),
                         onValueChange = { next ->
@@ -402,12 +400,12 @@ fun EnginePerformanceScreen(
                         },
                     )
                     GlassInsetDivider(isDark)
-                    ConcurrencySliderRow(
+                    GlassIntSliderRow(
                         title = "全局上传限速",
                         summary = "0 为不限速，适当保留上传有助于换取更高下载速度",
                         valueText = formatLimitKBps(config.uploadLimitKBps),
-                        value = config.uploadLimitKBps.toFloat(),
-                        valueRange = 0f..20480f,
+                        value = config.uploadLimitKBps,
+                        valueRange = 0..20480,
                         step = 256,
                         accent = MagPlayPalette.success(isDark),
                         onValueChange = { next ->
@@ -427,80 +425,6 @@ fun EnginePerformanceScreen(
                 modifier = Modifier.fillMaxWidth(),
             )
         }
-    }
-}
-
-@Composable
-internal fun StatusTag(
-    text: String,
-    color: Color,
-) {
-    Box(
-        modifier = Modifier
-            .clip(RoundedCornerShape(6.dp))
-            .background(color.copy(alpha = 0.14f))
-            .padding(horizontal = 7.dp, vertical = 2.dp),
-    ) {
-        Text(
-            text = text,
-            style = MiuixTheme.textStyles.footnote2.copy(fontWeight = FontWeight.Medium),
-            color = color,
-        )
-    }
-}
-
-@Composable
-private fun ConcurrencySliderRow(
-    title: String,
-    summary: String,
-    valueText: String,
-    value: Float,
-    valueRange: ClosedFloatingPointRange<Float>,
-    step: Int,
-    accent: Color,
-    onValueChange: (Int) -> Unit,
-) {
-    val haptic = LocalHapticFeedback.current
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = title,
-                style = MiuixTheme.textStyles.body2.copy(fontWeight = FontWeight.Medium),
-                color = MiuixTheme.colorScheme.onBackground,
-                modifier = Modifier.weight(1f),
-            )
-            Text(
-                text = valueText,
-                style = MiuixTheme.textStyles.footnote1.copy(fontWeight = FontWeight.SemiBold),
-                color = accent,
-            )
-        }
-        Text(
-            text = summary,
-            style = MiuixTheme.textStyles.footnote2,
-            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-        )
-        Slider(
-            value = value,
-            valueRange = valueRange,
-            onValueChange = { raw ->
-                val snapped = ((raw / step).roundToInt() * step)
-                    .coerceIn(valueRange.start.toInt(), valueRange.endInclusive.toInt())
-                if (snapped != value.roundToInt()) {
-                    haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
-                    onValueChange(snapped)
-                }
-            },
-        )
     }
 }
 

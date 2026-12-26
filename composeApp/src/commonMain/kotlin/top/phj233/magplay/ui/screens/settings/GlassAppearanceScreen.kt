@@ -31,6 +31,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 import top.phj233.magplay.model.GlassConfig
+import top.phj233.magplay.ui.components.GlassFloatSliderRow
 import top.phj233.magplay.ui.components.GlassGroup
 import top.phj233.magplay.ui.components.GlassSectionHeader
 import top.phj233.magplay.ui.components.nav.LiquidLensNavigationBar
@@ -39,7 +40,6 @@ import top.phj233.magplay.ui.components.SecondaryGlassButton
 import top.phj233.magplay.ui.theme.GlassConfigPresets
 import top.phj233.magplay.ui.theme.MagPlayPalette
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.Slider
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
@@ -60,6 +60,7 @@ import top.yukonga.miuix.kmp.icon.symbol.Search
 import top.yukonga.miuix.kmp.icon.symbol.Settings
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
 /**
  * 二级页面：自定义 miuix-glass 实时材质参数并提供即时折射预览舞台。
@@ -91,7 +92,9 @@ fun GlassAppearanceScreen(
     }
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier
+            .fillMaxSize()
+            .scrollEndHaptic(),
         contentPadding = PaddingValues(
             start = 16.dp,
             end = 16.dp,
@@ -254,81 +257,47 @@ fun GlassAppearanceScreen(
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
+                    GlassFloatSliderRow(
+                        title = "模糊半径",
+                        valueText = "${glassConfig.blurRadiusDp.roundToInt()} dp",
+                        value = glassConfig.blurRadiusDp,
+                        valueRange = 0f..48f,
+                        accent = accent,
+                        leading = {
                             Icon(
                                 imageVector = MiuixIcons.Symbol.Glasses.toImageVector(),
                                 contentDescription = null,
                                 tint = accent,
                                 modifier = Modifier.size(16.dp),
                             )
-                            Text("模糊半径", style = MiuixTheme.textStyles.body2.copy(fontWeight = FontWeight.Medium))
-                        }
-                        Text(
-                            "${glassConfig.blurRadiusDp.roundToInt()} dp",
-                            style = MiuixTheme.textStyles.footnote1,
-                            color = accent,
-                        )
-                    }
-                    Slider(
-                        value = glassConfig.blurRadiusDp,
+                        },
                         onValueChange = { value -> onUpdate { it.copy(blurRadiusDp = value) } },
-                        valueRange = 0f..48f,
                     )
-
                     Spacer(modifier = Modifier.height(4.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
+                    GlassFloatSliderRow(
+                        title = "着色层不透明度",
+                        valueText = "${(glassConfig.tintAlpha * 100).roundToInt()}%",
+                        value = glassConfig.tintAlpha,
+                        valueRange = 0f..1f,
+                        accent = accent,
+                        leading = {
                             Icon(
                                 imageVector = MiuixIcons.Symbol.DisplayBrightness.toImageVector(),
                                 contentDescription = null,
                                 tint = accent,
                                 modifier = Modifier.size(16.dp),
                             )
-                            Text("着色层不透明度", style = MiuixTheme.textStyles.body2.copy(fontWeight = FontWeight.Medium))
-                        }
-                        Text(
-                            "${(glassConfig.tintAlpha * 100).roundToInt()}%",
-                            style = MiuixTheme.textStyles.footnote1,
-                            color = accent,
-                        )
-                    }
-                    Slider(
-                        value = glassConfig.tintAlpha,
+                        },
                         onValueChange = { value -> onUpdate { it.copy(tintAlpha = value) } },
-                        valueRange = 0f..1f,
                     )
-
                     Spacer(modifier = Modifier.height(4.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text("表面整体透明度", style = MiuixTheme.textStyles.body2.copy(fontWeight = FontWeight.Medium))
-                        Text(
-                            "${(glassConfig.surfaceAlpha * 100).roundToInt()}%",
-                            style = MiuixTheme.textStyles.footnote1,
-                            color = accent,
-                        )
-                    }
-                    Slider(
+                    GlassFloatSliderRow(
+                        title = "表面整体透明度",
+                        valueText = "${(glassConfig.surfaceAlpha * 100).roundToInt()}%",
                         value = glassConfig.surfaceAlpha,
-                        onValueChange = { value -> onUpdate { it.copy(surfaceAlpha = value) } },
                         valueRange = 0.35f..1f,
+                        accent = accent,
+                        onValueChange = { value -> onUpdate { it.copy(surfaceAlpha = value) } },
                     )
 
                     Spacer(modifier = Modifier.height(8.dp))

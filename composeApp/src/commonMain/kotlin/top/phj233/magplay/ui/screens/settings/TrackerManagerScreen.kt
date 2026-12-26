@@ -19,8 +19,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import top.phj233.magplay.model.TrackerEntry
@@ -29,18 +27,16 @@ import top.phj233.magplay.ui.components.GlassEmptyState
 import top.phj233.magplay.ui.components.GlassGroup
 import top.phj233.magplay.ui.components.GlassInsetDivider
 import top.phj233.magplay.ui.components.GlassSectionHeader
+import top.phj233.magplay.ui.components.MagPlayGlassIconButton
 import top.phj233.magplay.ui.components.PreferenceIcon
 import top.phj233.magplay.ui.components.TrackerRow
 import top.phj233.magplay.ui.components.formatTrackerSummarySubtitle
 import top.phj233.magplay.ui.platform.rememberClipboardWriter
 import top.phj233.magplay.ui.platform.rememberTextFilePicker
-import top.phj233.magplay.ui.theme.GlassConfigPresets
-import top.phj233.magplay.ui.theme.LocalGlassConfig
 import top.phj233.magplay.ui.theme.MagPlayPalette
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.Backdrop
-import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Add
 import top.yukonga.miuix.kmp.icon.symbol.Link
@@ -48,6 +44,7 @@ import top.yukonga.miuix.kmp.icon.symbol.More
 import top.yukonga.miuix.kmp.icon.symbol.Refresh
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
 /**
  * 二级页面：Tracker 管理。顶部「已启用」汇总卡片固定不动，
@@ -77,11 +74,6 @@ fun TrackerManagerScreen(
     var showUrlSheet by remember { mutableStateOf(false) }
     var showSubscriptionSheet by remember { mutableStateOf(false) }
 
-    val glassConfig = LocalGlassConfig.current
-    val glassStyle = GlassConfigPresets.resolveStyle(isDark)
-    val glassMaterial = GlassConfigPresets.resolveMaterial(glassConfig, isDark)
-    val glassStroke = GlassConfigPresets.resolveStroke(glassConfig, isDark)
-    val haptic = LocalHapticFeedback.current
     val accent = MagPlayPalette.accent(isDark)
     val writeClipboard = rememberClipboardWriter()
     val openFilePicker = rememberTextFilePicker { result ->
@@ -128,16 +120,10 @@ fun TrackerManagerScreen(
                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     )
                 }
-                GlassIconButton(
-                    onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
-                        showAddSheet = true
-                    },
+                MagPlayGlassIconButton(
+                    isDark = isDark,
                     backdrop = backdrop,
-                    style = glassStyle,
-                    material = glassMaterial,
-                    stroke = glassStroke,
-                    surfaceAlpha = glassConfig.surfaceAlpha,
+                    onClick = { showAddSheet = true },
                 ) {
                     Icon(
                         imageVector = MiuixIcons.Symbol.Add.toImageVector(),
@@ -145,16 +131,10 @@ fun TrackerManagerScreen(
                         tint = accent,
                     )
                 }
-                GlassIconButton(
-                    onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
-                        showActionsSheet = true
-                    },
+                MagPlayGlassIconButton(
+                    isDark = isDark,
                     backdrop = backdrop,
-                    style = glassStyle,
-                    material = glassMaterial,
-                    stroke = glassStroke,
-                    surfaceAlpha = glassConfig.surfaceAlpha,
+                    onClick = { showActionsSheet = true },
                 ) {
                     Icon(
                         imageVector = MiuixIcons.Symbol.More.toImageVector(),
@@ -184,7 +164,9 @@ fun TrackerManagerScreen(
                 modifier = Modifier.weight(1f, fill = false),
             ) {
                 LazyColumn(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .scrollEndHaptic(),
                     // 底部留白放进列表内边距，避免外层裁切导致卡片下方出现大片空白
                     contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding() + 16.dp),
                 ) {
