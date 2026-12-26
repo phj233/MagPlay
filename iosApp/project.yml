@@ -16,8 +16,8 @@ targets:
       base:
         PRODUCT_NAME: MagPlay
         PRODUCT_BUNDLE_IDENTIFIER: top.phj233.magplay
-        MARKETING_VERSION: "0.3.0"
-        CURRENT_PROJECT_VERSION: "5"
+        MARKETING_VERSION: "0.4.0"
+        CURRENT_PROJECT_VERSION: "6"
         INFOPLIST_FILE: iosApp/Info.plist
         GENERATE_INFOPLIST_FILE: NO
         SWIFT_VERSION: "5.9"

@@ -20,6 +20,7 @@ import top.phj233.magplay.ui.theme.MagPlayPalette
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
 private const val REPO_URL = "https://github.com/phj233/MagPlay"
 private const val ISSUES_URL = "https://github.com/phj233/MagPlay/issues"
@@ -81,7 +82,9 @@ fun AboutEngineScreen(
     }
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier
+            .fillMaxSize()
+            .scrollEndHaptic(),
         contentPadding = PaddingValues(
             start = 16.dp,
             end = 16.dp,
@@ -97,7 +100,7 @@ fun AboutEngineScreen(
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
-                        text = "MagPlay v0.2.0",
+                        text = "MagPlay v0.4.0",
                         style = MiuixTheme.textStyles.title2.copy(fontWeight = FontWeight.Bold),
                         color = MiuixTheme.colorScheme.onBackground,
                     )

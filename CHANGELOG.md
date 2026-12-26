@@ -2,6 +2,34 @@
 
 本项目的所有重要变更均记录在此文件中，版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [v0.4.0] - 2026-12-26
+
+### ✨ 新特性
+- **播放器 UI/UX 全面重构（无常驻 UI）**：移除左上角常驻网速胶囊，播放中按用户自定义延迟（默认 `4s`，可调 `2..10s`）自动淡出全部覆盖控件；小窗采用紧凑单行顶/底栏并避免遮挡画面；全屏参考 Bilibili / Animeko 主流排列，集成锁屏/解锁、画面比例、下一集、字幕、音轨、倍速、选集与更多设置。
+- **全屏暗色通透玻璃控件与右侧滑入面板**：新增 `PlayerOverlayWidgets` 与 `PlayerSidePanel`，全屏与小窗均不再退化为灰白 fallback 按钮；全屏点击字幕/音轨/倍速/选集/设置时改为从右侧滑入暗色半透明面板（左侧视频保持清晰可见），小窗同步使用暗色 `GlassBottomSheet`。
+- **完整手势交互与进度条缩略图预览**：支持单击显隐、双击快退/快进、长按临时倍速、横滑屏幕任意区域改时间、左侧垂直调亮度、右侧垂直调音量（Android 端真实调节并离开恢复）；拖动进度条/横滑时采用 API 27+ `getScaledFrameAtTime` + `OPTION_CLOSEST` 精确帧解码（`1s` 分桶、48 帧 LRU 缓存、3s 失败冷却重试），并绑定时间戳容差（`≤2.5s`）防止旧帧错位。
+- **内嵌字幕/音轨切换与中文显示优化**：Android `Media3` 监听 `onTracksChanged` 并枚举切换音轨/字幕轨（`ASS/SSA`、`SRT`、`WebVTT`、`PGS`、`VobSub`、`AAC`、`Opus`、`FLAC` 等）；配置 `SubtitleView` 系统 CJK 字体回退、黑色描边、可选暗色底衬、字号缩放与「忽略内嵌 ASS 异常样式」开关，控制栏显示时自动上移字幕避让进度条。
+- **自定义「播放与手势」设置页**：新增 `PlayerConfig` 持久化模型与二级设置页 `PlayerSettingsScreen`，全部控制栏延迟、手势灵敏度、缩略图预览与字幕样式参数即时生效。
+
+### ⚡ 性能与播放优化
+- **高完成率/做种节点优先快速重连（`librqbit` 补丁）**：记录节点历史最高完成率与 `ever_seeder` 标记，将原版 `10s / 6x / 3600s` 退避调整为普通节点 `6s / 2.5x / 300s`、做种或完成率 `≥90%` 节点 `4s / 2.0x / 45s`；新增 `priority_peer_queue`（`biased;` 优先调度）并允许有历史主动地址的高价值入站节点重试。
+- **TCP/uTP 并发加速与超时调优**：TCP 未连通等待启动 uTP 并发竞争的延迟由 `1000ms` 缩短为 `350ms`；`read_write_timeout` 放宽至 `35s`、`keep_alive_interval` 调整为 `45s`。
+- **起播与续播首尾 `2 MiB` 元数据优先预取（`librqbit` 补丁）**：`StreamState::queue` 始终优先当前阻塞分片与紧邻分片，并置顶预取文件**首 `2 MiB` 与尾 `2 MiB`**（无论从头起播还是续播跳转均覆盖 MP4 `moov` / MKV `SeekHead & Cues` 索引）；`piece_tracker.rs` 允许对前 8 个高优先级流媒体/元数据分片在被慢节点阻塞超过 `6s` 时直接抢片并发送 `CANCEL`。
+
+### 🐛 问题修复
+- 修复小窗模式下居中播放/暂停键与缓冲提示重叠的问题（播放/暂停小键固定在底栏左侧并与居中缓冲提示互斥）。
+- 修复横滑屏幕松手后因 `pointerInput` 捕获初始 `0f` 闭包导致未跳转目标位置的问题，同步补齐 `PlayerSeekBar` 的 `rememberUpdatedState` 保护。
+- 修复拖动进度条时预览气泡撑高 `BoxWithConstraints` 导致进度条/底栏跳动的问题（固定高度并以 `layout(0, 0)` 零占位悬浮在轨道正上方）。
+
+### ♻️ 重构与文档
+- 统一封装并拆分 `MagPlayGlassIconButton`、`MagPlayGlassSegmentedTabRow`、`GlassBadge`、`GlassSliders`，全 App 统一跟随全局 `GlassConfig` 材质并接入 `Modifier.scrollEndHaptic()`。
+- 精简 `AGENTS.md` 并按需拆分 `docs/CI_CD_AND_RELEASE.md` 与 `docs/GIT.md`。
+
+### 🔧 构建与版本
+- 统一版本为 `0.4.0`（Android `versionCode = 6`，iOS `CURRENT_PROJECT_VERSION = 6`；macOS `packageVersion` 按 jpackage 要求保持 `1.0.0`）。
+
+[v0.4.0]: https://github.com/phj233/MagPlay/compare/v0.3.0...v0.4.0
+
 ## [v0.3.0] - 2026-12-26
 
 ### ✨ 新特性
