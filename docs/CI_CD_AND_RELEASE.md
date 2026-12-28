@@ -42,7 +42,7 @@
    - `README.md`：顶部 `version-vX.Y.Z` 徽章。
 2. **更新 `CHANGELOG.md`**：在顶部新增 `## [vX.Y.Z] - YYYY-MM-DD`，按 `✨ 新特性` / `⚡ 性能与播放优化` / `🐛 问题修复` / `🔐 权限与平台体验` / `🔧 构建与版本` 分类记录实际变更并补上 compare 链接。
 3. **打标签并推送触发发版**：
-   - 若同时推送 `main` 与标签 `vX.Y.Z` 触发了两次 `MagPlay CI`，可通过 `gh run cancel <main_run_id>` 取消重复的 `main` 构建，仅保留标签发版流水线节省 runner。
+   - `ci.yml` 已按 `github.sha` 配置并发组（`cancel-in-progress: true`），同时推送 `main` 与 `vX.Y.Z` 标签时会自动取消重复的 `main` 构建，仅保留标签发版流水线。
 4. **Release 命名与产物核对（`release.yml`）**：
    - 标题表达式须使用 `MagPlay ${{ github.ref_name }}`（勿写成 shell 变量 `${GITHUB_REF_NAME}`）。
    - 统一命名为 `MagPlay-v{version}-*`，核对全部 9 个资产齐全：

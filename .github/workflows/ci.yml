@@ -11,8 +11,9 @@ on:
     branches: [ "main" ]
   workflow_dispatch:
 
+# 同提交同时推送 main 与 v* 标签时共享 SHA 并发组，后者自动取消重复的 main 构建
 concurrency:
-  group: magplay-ci-${{ github.ref }}
+  group: magplay-ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: true
 
 jobs:
