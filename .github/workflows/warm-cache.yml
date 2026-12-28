@@ -52,6 +52,7 @@ jobs:
 
   warm-android-native:
     name: 预热 Android 原生缓存 (${{ matrix.abi }})
+    needs: warm-android-sdk
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -63,6 +64,37 @@ jobs:
 
       - name: 安装 Ninja
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ninja-build
+
+      - name: 解析 Android SDK 路径并确保目录可写
+        id: android-sdk
+        run: |
+          SDK_DIR="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          echo "dir=$SDK_DIR" >> "$GITHUB_OUTPUT"
+          for d in platforms/android-37.2 build-tools/37.0.0 ndk/30.0.14904198; do
+            if [ -d "$SDK_DIR/$d" ]; then
+              sudo chown -R "$(id -u):$(id -g)" "$SDK_DIR/$d" || true
+            fi
+          done
+
+      - name: 恢复 Android SDK 37.2、Build-Tools 与 NDK 30
+        id: android-sdk-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ${{ steps.android-sdk.outputs.dir }}/platforms/android-37.2
+            ${{ steps.android-sdk.outputs.dir }}/build-tools/37.0.0
+            ${{ steps.android-sdk.outputs.dir }}/ndk/30.0.14904198
+          key: android-sdk-${{ runner.os }}-37.2-bt37.0.0-ndk30.0.14904198-v2
+
+      - name: 兜底安装 NDK 30（缓存未命中时）
+        if: steps.android-sdk-cache.outputs.cache-hit != 'true'
+        run: |
+          if [ ! -d "$ANDROID_HOME/ndk/30.0.14904198" ]; then
+            SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+            [ -x "$SDKMANAGER" ] || SDKMANAGER="$(command -v sdkmanager)"
+            yes | "$SDKMANAGER" --licenses > /dev/null || true
+            "$SDKMANAGER" "ndk;30.0.14904198"
+          fi
 
       - name: 预热 ccache 缓存
         uses: hendrikmuhs/ccache-action@v1.2.28

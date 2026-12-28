@@ -65,8 +65,8 @@ cmake -S "$ROOT" -B "$BUILD_DIR" -G Ninja \
   -DMAGPLAY_USE_OPENSSL=ON \
   -DOPENSSL_ROOT_DIR="$OPENSSL_PREFIX" \
   -DMAGPLAY_USE_SYSTEM_DEPS=OFF \
-  "${FETCH_ARGS[@]}" \
-  "${CCACHE_ARGS[@]}"
+  ${FETCH_ARGS[@]+"${FETCH_ARGS[@]}"} \
+  ${CCACHE_ARGS[@]+"${CCACHE_ARGS[@]}"}
 
 if [ "${CONFIGURE_ONLY:-0}" = "1" ]; then
   echo "CONFIGURE_ONLY=1，仅完成 CMake configure。"
