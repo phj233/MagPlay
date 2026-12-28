@@ -9,7 +9,6 @@ on:
         default: "21"
 
 env:
-  # 与 Kotlin/Native 默认最低系统版本保持一致
   IPHONEOS_DEPLOYMENT_TARGET: "15.0"
 
 jobs:
@@ -18,7 +17,7 @@ jobs:
     runs-on: macos-latest
     steps:
       - name: 检出代码
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: 配置 JDK 与 Gradle 缓存
         uses: ./.github/actions/setup-jvm
@@ -28,8 +27,14 @@ jobs:
       - name: 安装 CMake 与 Ninja
         run: brew install cmake ninja
 
+      - name: 恢复 ccache 缓存
+        uses: hendrikmuhs/ccache-action@v1.2.28
+        with:
+          key: ios-arm64-lt2.1.3-ossl3.5.10
+          save: false
+
       - name: 缓存 Kotlin/Native LLVM 工具链 (~/.konan)
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.konan
           key: konan-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('gradle/libs.versions.toml') }}
@@ -37,20 +42,26 @@ jobs:
             konan-${{ runner.os }}-${{ runner.arch }}-
 
       - name: 缓存 iOS OpenSSL 静态库
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: native/magplay-libtorrent/build/openssl-ios-arm64
-          key: ios-openssl-3.5.10-dt${{ env.IPHONEOS_DEPLOYMENT_TARGET }}-v1
+          key: ios-openssl-3.5.10-dt${{ env.IPHONEOS_DEPLOYMENT_TARGET }}-no-jz-v1
 
       - name: 缓存 iOS CMake FetchContent 源码依赖
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: native/magplay-libtorrent/build/ios-arm64/_deps/*-src
-          key: lt-deps-ios-${{ hashFiles('native/magplay-libtorrent/CMakeLists.txt') }}
+          key: lt-deps-ios-lt2.1.3-h0.18.3-j3.11.3-b1.86.0-v1
+          restore-keys: |
+            lt-deps-ios-
 
       - name: 构建 iOS 真机 arm64 静态库 (libmagplay_libtorrent.a)
         working-directory: native/magplay-libtorrent
+        env:
+          CCACHE_NOHASHDIR: "1"
+          CCACHE_SLOPPINESS: time_macros
         run: |
+          export CCACHE_BASEDIR="$PWD"
           chmod +x scripts/build-ios.sh
           ./scripts/build-ios.sh
 
@@ -83,7 +94,7 @@ jobs:
           ls -lh build/MagPlay-ios-arm64-unsigned.ipa
 
       - name: 上传 iOS 未签名 IPA 产物
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: magplay-ios-ipa
           path: iosApp/build/MagPlay-ios-arm64-unsigned.ipa

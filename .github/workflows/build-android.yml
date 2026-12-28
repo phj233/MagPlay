@@ -1,4 +1,4 @@
-# 可复用工作流：使用 CMake + NDK 交叉编译 libtorrent 原生库并构建 Android 多架构 APK
+# 可复用工作流：Android 四架构并行交叉编译 libmagplay_libtorrent.so 后汇总打包 APK
 name: Build Android
 
 on:
@@ -18,108 +18,158 @@ on:
         required: false
 
 jobs:
-  android-build:
-    name: Android 交叉编译与打包
+  android-native:
+    name: Android 原生编译 (${{ matrix.abi }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        abi: [ arm64-v8a, armeabi-v7a, x86_64, x86 ]
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v7
+
+      - name: 安装 Ninja
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ninja-build
+
+      - name: 恢复 ccache 缓存
+        uses: hendrikmuhs/ccache-action@v1.2.28
+        with:
+          key: android-${{ matrix.abi }}-lt2.1.3-ossl3.5.10
+          save: false
+
+      - name: 缓存 Android OpenSSL 静态库 (${{ matrix.abi }})
+        uses: actions/cache@v6
+        with:
+          path: native/magplay-libtorrent/build/openssl-android-${{ matrix.abi }}
+          key: android-openssl-3.5.10-api26-${{ matrix.abi }}-no-jz-v1
+
+      - name: 缓存 Android CMake FetchContent 源码依赖
+        uses: actions/cache@v6
+        with:
+          path: native/magplay-libtorrent/build/android-arm64-v8a/_deps/*-src
+          key: lt-deps-android-lt2.1.3-h0.18.3-j3.11.3-b1.86.0-v1
+          restore-keys: |
+            lt-deps-android-
+
+      - name: 准备 OpenSSL 并编译 ${{ matrix.abi }} libmagplay_libtorrent.so
+        working-directory: native/magplay-libtorrent
+        env:
+          CCACHE_NOHASHDIR: "1"
+          CCACHE_SLOPPINESS: time_macros
+        run: |
+          ABI="${{ matrix.abi }}"
+          chmod +x scripts/build-openssl-android.sh
+          ./scripts/build-openssl-android.sh "$ABI"
+
+          export CCACHE_BASEDIR="$PWD"
+          TOOLCHAIN="$ANDROID_HOME/ndk/30.0.14904198/build/cmake/android.toolchain.cmake"
+          STRIP="$ANDROID_HOME/ndk/30.0.14904198/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip"
+          DEPS_CACHE="$PWD/build/android-arm64-v8a/_deps"
+          EXTRA_ARGS=()
+          for dep in httplib nlohmann_json boost_headers libtorrent; do
+            SRC="$DEPS_CACHE/${dep}-src"
+            if [ -d "$SRC" ] && [ -n "$(ls -A "$SRC" 2>/dev/null)" ]; then
+              UPPER="$(echo "$dep" | tr '[:lower:]' '[:upper:]')"
+              EXTRA_ARGS+=("-DFETCHCONTENT_SOURCE_DIR_${UPPER}=$SRC")
+            fi
+          done
+          if command -v ccache >/dev/null 2>&1; then
+            EXTRA_ARGS+=("-DCMAKE_C_COMPILER_LAUNCHER=ccache" "-DCMAKE_CXX_COMPILER_LAUNCHER=ccache")
+          fi
+
+          unset PKG_CONFIG_PATH
+          export PKG_CONFIG_LIBDIR="$PWD/build/openssl-android-$ABI/lib/pkgconfig"
+          cmake -S . -B "build/android-$ABI" -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE="$TOOLCHAIN" \
+            -DANDROID_ABI="$ABI" \
+            -DANDROID_PLATFORM=android-26 \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DMAGPLAY_BUILD_SHARED=ON \
+            -DMAGPLAY_BUILD_STATIC=OFF \
+            -DMAGPLAY_USE_SYSTEM_DEPS=OFF \
+            -DMAGPLAY_USE_OPENSSL=ON \
+            -DOPENSSL_USE_STATIC_LIBS=ON \
+            -DOPENSSL_ROOT_DIR="$PWD/build/openssl-android-$ABI" \
+            -DOPENSSL_INCLUDE_DIR="$PWD/build/openssl-android-$ABI/include" \
+            -DOPENSSL_SSL_LIBRARY="$PWD/build/openssl-android-$ABI/lib/libssl.a" \
+            -DOPENSSL_CRYPTO_LIBRARY="$PWD/build/openssl-android-$ABI/lib/libcrypto.a" \
+            "${EXTRA_ARGS[@]}" \
+            | tee "/tmp/cmake-$ABI.log"
+          grep -q "已检测到 OpenSSL" "/tmp/cmake-$ABI.log" || { echo "OpenSSL 未被 CMake 检测到 ($ABI)"; exit 1; }
+          cmake --build "build/android-$ABI" -j
+          "$STRIP" --strip-unneeded "build/android-$ABI/libmagplay_libtorrent.so"
+          ls -lh "build/android-$ABI/libmagplay_libtorrent.so"
+
+      - name: 上传 ${{ matrix.abi }} 原生库
+        uses: actions/upload-artifact@v7
+        with:
+          name: magplay-so-${{ matrix.abi }}
+          path: native/magplay-libtorrent/build/android-${{ matrix.abi }}/libmagplay_libtorrent.so
+
+  android-apk:
+    name: Android APK 打包
+    needs: android-native
     runs-on: ubuntu-latest
     steps:
       - name: 检出代码
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: 配置 JDK 与 Gradle 缓存
         uses: ./.github/actions/setup-jvm
         with:
           java-version: ${{ inputs.java-version }}
 
-      - name: 安装 Ninja 构建工具
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ninja-build cmake
-
-      - name: 解析 Android SDK 路径
+      - name: 解析 Android SDK 路径并确保目录可写
         id: android-sdk
-        run: echo "dir=${ANDROID_HOME:-$ANDROID_SDK_ROOT}" >> "$GITHUB_OUTPUT"
+        run: |
+          SDK_DIR="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          echo "dir=$SDK_DIR" >> "$GITHUB_OUTPUT"
+          # 镜像预置的 build-tools/37.0.0 归属 root，恢复缓存前移交权限以避免 tar exit code 2
+          for d in platforms/android-37.2 build-tools/37.0.0 ndk/30.0.14904198; do
+            if [ -d "$SDK_DIR/$d" ]; then
+              sudo chown -R "$(id -u):$(id -g)" "$SDK_DIR/$d" || true
+            fi
+          done
 
       - name: 缓存 Android SDK 37.2、Build-Tools 与 NDK 30
         id: android-sdk-cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: |
             ${{ steps.android-sdk.outputs.dir }}/platforms/android-37.2
             ${{ steps.android-sdk.outputs.dir }}/build-tools/37.0.0
             ${{ steps.android-sdk.outputs.dir }}/ndk/30.0.14904198
-          key: android-sdk-${{ runner.os }}-37.2-bt37.0.0-ndk30.0.14904198
+          key: android-sdk-${{ runner.os }}-37.2-bt37.0.0-ndk30.0.14904198-v2
 
-      - name: 安装目标平台 SDK 与 NDK 工具链
+      - name: 安装缺失的 Android SDK 与 NDK 组件
         if: steps.android-sdk-cache.outputs.cache-hit != 'true'
         run: |
           SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           [ -x "$SDKMANAGER" ] || SDKMANAGER="$(command -v sdkmanager)"
           yes | "$SDKMANAGER" --licenses > /dev/null || true
-          "$SDKMANAGER" "platforms;android-37.2" "build-tools;37.0.0" "ndk;30.0.14904198"
+          MISSING=()
+          [ -d "$ANDROID_HOME/platforms/android-37.2" ] || MISSING+=("platforms;android-37.2")
+          [ -d "$ANDROID_HOME/build-tools/37.0.0" ] || MISSING+=("build-tools;37.0.0")
+          [ -d "$ANDROID_HOME/ndk/30.0.14904198" ] || MISSING+=("ndk;30.0.14904198")
+          if [ ${#MISSING[@]} -gt 0 ]; then
+            "$SDKMANAGER" "${MISSING[@]}"
+          fi
 
-      - name: 缓存 Android CMake FetchContent 源码依赖
-        uses: actions/cache@v4
+      - name: 下载四架构原生库至 jniLibs
+        uses: actions/download-artifact@v8
         with:
-          path: native/magplay-libtorrent/build/android-arm64-v8a/_deps/*-src
-          key: lt-deps-${{ hashFiles('native/magplay-libtorrent/CMakeLists.txt') }}
+          pattern: magplay-so-*
+          path: androidApp/src/main/jniLibs
 
-      - name: 缓存 Android OpenSSL 静态库
-        id: android-openssl-cache
-        uses: actions/cache@v4
-        with:
-          path: native/magplay-libtorrent/build/openssl-android-*
-          key: android-openssl-3.5.10-api26-v1
-
-      - name: 交叉编译 Android 各架构 OpenSSL 静态库
-        if: steps.android-openssl-cache.outputs.cache-hit != 'true'
-        working-directory: native/magplay-libtorrent
+      - name: 规整 jniLibs 目录结构
         run: |
-          export ANDROID_NDK_ROOT="$ANDROID_HOME/ndk/30.0.14904198"
-          export PATH="$ANDROID_NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/bin:$PATH"
-          OSSL_VER="3.5.10"
-          curl -fsSL "https://github.com/openssl/openssl/releases/download/openssl-${OSSL_VER}/openssl-${OSSL_VER}.tar.gz" -o openssl.tar.gz
-          mkdir -p build/openssl-src
-          tar -xzf openssl.tar.gz -C build/openssl-src
-          rm -f openssl.tar.gz
-          declare -A TARGETS=( [arm64-v8a]=android-arm64 [armeabi-v7a]=android-arm [x86_64]=android-x86_64 [x86]=android-x86 )
           for abi in arm64-v8a armeabi-v7a x86_64 x86; do
-            PREFIX="$PWD/build/openssl-android-$abi"
-            mkdir -p "build/openssl-build-$abi"
-            (
-              cd "build/openssl-build-$abi"
-              "../openssl-src/openssl-${OSSL_VER}/Configure" "${TARGETS[$abi]}" -D__ANDROID_API__=26 no-shared no-tests no-apps no-docs no-jitter no-zstd --prefix="$PREFIX" --openssldir="$PREFIX"
-              make -j"$(nproc)"
-              make install_sw
-            )
+            mkdir -p "androidApp/src/main/jniLibs/$abi"
+            mv "androidApp/src/main/jniLibs/magplay-so-$abi/libmagplay_libtorrent.so" "androidApp/src/main/jniLibs/$abi/"
+            rm -rf "androidApp/src/main/jniLibs/magplay-so-$abi"
           done
-
-      - name: 交叉编译 Android 各架构 libmagplay_libtorrent.so
-        working-directory: native/magplay-libtorrent
-        run: |
-          TOOLCHAIN="$ANDROID_HOME/ndk/30.0.14904198/build/cmake/android.toolchain.cmake"
-          STRIP="$ANDROID_HOME/ndk/30.0.14904198/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip"
-          for abi in arm64-v8a armeabi-v7a x86_64 x86; do
-            unset PKG_CONFIG_PATH
-            export PKG_CONFIG_LIBDIR="$PWD/build/openssl-android-$abi/lib/pkgconfig"
-            cmake -S . -B "build/android-$abi" -G Ninja \
-              -DCMAKE_TOOLCHAIN_FILE="$TOOLCHAIN" \
-              -DANDROID_ABI="$abi" \
-              -DANDROID_PLATFORM=android-26 \
-              -DCMAKE_BUILD_TYPE=Release \
-              -DMAGPLAY_BUILD_SHARED=ON \
-              -DMAGPLAY_BUILD_STATIC=OFF \
-              -DMAGPLAY_USE_SYSTEM_DEPS=OFF \
-              -DMAGPLAY_USE_OPENSSL=ON \
-              -DOPENSSL_USE_STATIC_LIBS=ON \
-              -DOPENSSL_ROOT_DIR="$PWD/build/openssl-android-$abi" \
-              -DOPENSSL_INCLUDE_DIR="$PWD/build/openssl-android-$abi/include" \
-              -DOPENSSL_SSL_LIBRARY="$PWD/build/openssl-android-$abi/lib/libssl.a" \
-              -DOPENSSL_CRYPTO_LIBRARY="$PWD/build/openssl-android-$abi/lib/libcrypto.a" \
-              | tee "/tmp/cmake-$abi.log"
-            grep -q "已检测到 OpenSSL" "/tmp/cmake-$abi.log" || { echo "OpenSSL 未被 CMake 检测到 ($abi)"; exit 1; }
-            cmake --build "build/android-$abi" -j
-            "$STRIP" --strip-unneeded "build/android-$abi/libmagplay_libtorrent.so"
-            mkdir -p "../../androidApp/src/main/jniLibs/$abi"
-            cp "build/android-$abi/libmagplay_libtorrent.so" "../../androidApp/src/main/jniLibs/$abi/"
-          done
+          ls -lh androidApp/src/main/jniLibs/*/libmagplay_libtorrent.so
 
       - name: 解码签名密钥（非 PR 且已配置密钥时启用）
         if: github.event_name != 'pull_request'
@@ -143,7 +193,7 @@ jobs:
           fi
 
       - name: 上传 Android APK 产物
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: magplay-android-apks
           path: androidApp/build/outputs/apk/**/*.apk

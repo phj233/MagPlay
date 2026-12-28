@@ -28,12 +28,32 @@ if [ ! -f "$OPENSSL_PREFIX/lib/libcrypto.a" ]; then
     make -j"$(sysctl -n hw.ncpu)"
     make install_sw
   )
+  rm -rf "$OSSL_BUILD"
+fi
+
+if [ "${OPENSSL_ONLY:-0}" = "1" ]; then
+  echo "OPENSSL_ONLY=1，跳过 libmagplay_libtorrent.a 编译。"
+  exit 0
 fi
 
 echo "正在编译 iOS 真机 arm64 libmagplay_libtorrent.a (Deployment Target=$DEPLOY_TARGET, OpenSSL=ON)..."
 
 unset PKG_CONFIG_PATH
 export PKG_CONFIG_LIBDIR="$OPENSSL_PREFIX/lib/pkgconfig"
+
+FETCH_ARGS=()
+for dep in httplib nlohmann_json boost_headers libtorrent; do
+  SRC="$BUILD_DIR/_deps/${dep}-src"
+  if [ -d "$SRC" ] && [ -n "$(ls -A "$SRC" 2>/dev/null)" ]; then
+    UPPER="$(echo "$dep" | tr '[:lower:]' '[:upper:]')"
+    FETCH_ARGS+=("-DFETCHCONTENT_SOURCE_DIR_${UPPER}=$SRC")
+  fi
+done
+
+CCACHE_ARGS=()
+if command -v ccache >/dev/null 2>&1; then
+  CCACHE_ARGS+=("-DCMAKE_C_COMPILER_LAUNCHER=ccache" "-DCMAKE_CXX_COMPILER_LAUNCHER=ccache")
+fi
 
 cmake -S "$ROOT" -B "$BUILD_DIR" -G Ninja \
   -DCMAKE_SYSTEM_NAME=iOS \
@@ -44,7 +64,19 @@ cmake -S "$ROOT" -B "$BUILD_DIR" -G Ninja \
   -DMAGPLAY_BUILD_STATIC=ON \
   -DMAGPLAY_USE_OPENSSL=ON \
   -DOPENSSL_ROOT_DIR="$OPENSSL_PREFIX" \
-  -DMAGPLAY_USE_SYSTEM_DEPS=OFF
+  -DMAGPLAY_USE_SYSTEM_DEPS=OFF \
+  "${FETCH_ARGS[@]}" \
+  "${CCACHE_ARGS[@]}"
+
+if [ "${CONFIGURE_ONLY:-0}" = "1" ]; then
+  echo "CONFIGURE_ONLY=1，仅完成 CMake configure。"
+  exit 0
+fi
+
+if [ -n "${CMAKE_TARGET:-}" ]; then
+  cmake --build "$BUILD_DIR" --config Release --target "$CMAKE_TARGET" -j
+  exit 0
+fi
 
 cmake --build "$BUILD_DIR" --config Release -j
 

@@ -1,0 +1,256 @@
+# 手动在默认分支 main 上预热并维护共享原生依赖缓存（SDK / OpenSSL / FetchContent / ccache）
+# 仅 workflow_dispatch 触发；依赖或 OpenSSL/libtorrent 版本升级时在 main 上运行一次，
+# 即可供后续所有 v* 标签发版跨版本直接命中 refs/heads/main 共享缓存。
+name: Warm Native Caches
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: magplay-warm-cache
+  cancel-in-progress: false
+
+jobs:
+  warm-android-sdk:
+    name: 预热 Android SDK 缓存
+    runs-on: ubuntu-latest
+    steps:
+      - name: 解析 Android SDK 路径并确保目录可写
+        id: android-sdk
+        run: |
+          SDK_DIR="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          echo "dir=$SDK_DIR" >> "$GITHUB_OUTPUT"
+          for d in platforms/android-37.2 build-tools/37.0.0 ndk/30.0.14904198; do
+            if [ -d "$SDK_DIR/$d" ]; then
+              sudo chown -R "$(id -u):$(id -g)" "$SDK_DIR/$d" || true
+            fi
+          done
+
+      - name: 缓存 Android SDK 37.2、Build-Tools 与 NDK 30
+        id: android-sdk-cache
+        uses: actions/cache@v6
+        with:
+          path: |
+            ${{ steps.android-sdk.outputs.dir }}/platforms/android-37.2
+            ${{ steps.android-sdk.outputs.dir }}/build-tools/37.0.0
+            ${{ steps.android-sdk.outputs.dir }}/ndk/30.0.14904198
+          key: android-sdk-${{ runner.os }}-37.2-bt37.0.0-ndk30.0.14904198-v2
+
+      - name: 安装缺失的 Android SDK 与 NDK 组件
+        if: steps.android-sdk-cache.outputs.cache-hit != 'true'
+        run: |
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          [ -x "$SDKMANAGER" ] || SDKMANAGER="$(command -v sdkmanager)"
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          MISSING=()
+          [ -d "$ANDROID_HOME/platforms/android-37.2" ] || MISSING+=("platforms;android-37.2")
+          [ -d "$ANDROID_HOME/build-tools/37.0.0" ] || MISSING+=("build-tools;37.0.0")
+          [ -d "$ANDROID_HOME/ndk/30.0.14904198" ] || MISSING+=("ndk;30.0.14904198")
+          if [ ${#MISSING[@]} -gt 0 ]; then
+            "$SDKMANAGER" "${MISSING[@]}"
+          fi
+
+  warm-android-native:
+    name: 预热 Android 原生缓存 (${{ matrix.abi }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        abi: [ arm64-v8a, armeabi-v7a, x86_64, x86 ]
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v7
+
+      - name: 安装 Ninja
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ninja-build
+
+      - name: 预热 ccache 缓存
+        uses: hendrikmuhs/ccache-action@v1.2.28
+        with:
+          key: android-${{ matrix.abi }}-lt2.1.3-ossl3.5.10
+          save: true
+
+      - name: 缓存 Android OpenSSL 静态库 (${{ matrix.abi }})
+        uses: actions/cache@v6
+        with:
+          path: native/magplay-libtorrent/build/openssl-android-${{ matrix.abi }}
+          key: android-openssl-3.5.10-api26-${{ matrix.abi }}-no-jz-v1
+
+      - name: 缓存 Android CMake FetchContent 源码依赖
+        uses: actions/cache@v6
+        with:
+          path: native/magplay-libtorrent/build/android-arm64-v8a/_deps/*-src
+          key: lt-deps-android-lt2.1.3-h0.18.3-j3.11.3-b1.86.0-v1
+          restore-keys: |
+            lt-deps-android-
+
+      - name: 预编译 OpenSSL 与 libtorrent (${{ matrix.abi }})
+        working-directory: native/magplay-libtorrent
+        env:
+          CCACHE_NOHASHDIR: "1"
+          CCACHE_SLOPPINESS: time_macros
+        run: |
+          ABI="${{ matrix.abi }}"
+          chmod +x scripts/build-openssl-android.sh
+          ./scripts/build-openssl-android.sh "$ABI"
+
+          export CCACHE_BASEDIR="$PWD"
+          TOOLCHAIN="$ANDROID_HOME/ndk/30.0.14904198/build/cmake/android.toolchain.cmake"
+          DEPS_CACHE="$PWD/build/android-arm64-v8a/_deps"
+          EXTRA_ARGS=()
+          for dep in httplib nlohmann_json boost_headers libtorrent; do
+            SRC="$DEPS_CACHE/${dep}-src"
+            if [ -d "$SRC" ] && [ -n "$(ls -A "$SRC" 2>/dev/null)" ]; then
+              UPPER="$(echo "$dep" | tr '[:lower:]' '[:upper:]')"
+              EXTRA_ARGS+=("-DFETCHCONTENT_SOURCE_DIR_${UPPER}=$SRC")
+            fi
+          done
+          if command -v ccache >/dev/null 2>&1; then
+            EXTRA_ARGS+=("-DCMAKE_C_COMPILER_LAUNCHER=ccache" "-DCMAKE_CXX_COMPILER_LAUNCHER=ccache")
+          fi
+          unset PKG_CONFIG_PATH
+          export PKG_CONFIG_LIBDIR="$PWD/build/openssl-android-$ABI/lib/pkgconfig"
+          cmake -S . -B "build/android-$ABI" -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE="$TOOLCHAIN" \
+            -DANDROID_ABI="$ABI" \
+            -DANDROID_PLATFORM=android-26 \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DMAGPLAY_BUILD_SHARED=ON \
+            -DMAGPLAY_BUILD_STATIC=OFF \
+            -DMAGPLAY_USE_SYSTEM_DEPS=OFF \
+            -DMAGPLAY_USE_OPENSSL=ON \
+            -DOPENSSL_USE_STATIC_LIBS=ON \
+            -DOPENSSL_ROOT_DIR="$PWD/build/openssl-android-$ABI" \
+            -DOPENSSL_INCLUDE_DIR="$PWD/build/openssl-android-$ABI/include" \
+            -DOPENSSL_SSL_LIBRARY="$PWD/build/openssl-android-$ABI/lib/libssl.a" \
+            -DOPENSSL_CRYPTO_LIBRARY="$PWD/build/openssl-android-$ABI/lib/libcrypto.a" \
+            "${EXTRA_ARGS[@]}"
+          cmake --build "build/android-$ABI" --target torrent-rasterbar -j
+
+  warm-ios:
+    name: 预热 iOS 共享缓存 (OpenSSL / FetchContent / ccache)
+    runs-on: macos-latest
+    env:
+      IPHONEOS_DEPLOYMENT_TARGET: "15.0"
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v7
+
+      - name: 安装 CMake 与 Ninja
+        run: brew install cmake ninja
+
+      - name: 预热 ccache 缓存
+        uses: hendrikmuhs/ccache-action@v1.2.28
+        with:
+          key: ios-arm64-lt2.1.3-ossl3.5.10
+          save: true
+
+      - name: 缓存 iOS OpenSSL 静态库
+        uses: actions/cache@v6
+        with:
+          path: native/magplay-libtorrent/build/openssl-ios-arm64
+          key: ios-openssl-3.5.10-dt${{ env.IPHONEOS_DEPLOYMENT_TARGET }}-no-jz-v1
+
+      - name: 缓存 iOS CMake FetchContent 源码依赖
+        uses: actions/cache@v6
+        with:
+          path: native/magplay-libtorrent/build/ios-arm64/_deps/*-src
+          key: lt-deps-ios-lt2.1.3-h0.18.3-j3.11.3-b1.86.0-v1
+          restore-keys: |
+            lt-deps-ios-
+
+      - name: 预编译 iOS OpenSSL 与 libtorrent
+        working-directory: native/magplay-libtorrent
+        env:
+          CCACHE_NOHASHDIR: "1"
+          CCACHE_SLOPPINESS: time_macros
+        run: |
+          export CCACHE_BASEDIR="$PWD"
+          chmod +x scripts/build-ios.sh
+          CMAKE_TARGET=torrent-rasterbar ./scripts/build-ios.sh
+
+  warm-desktop:
+    name: 预热 Desktop 共享缓存 (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ ubuntu-latest, windows-latest, macos-latest ]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v7
+
+      - name: 安装 Linux 平台依赖（Boost / OpenSSL / Ninja）
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ninja-build libboost-dev libssl-dev
+
+      - name: 安装 macOS 平台依赖（Boost / OpenSSL / Ninja）
+        if: runner.os == 'macOS'
+        run: brew install cmake ninja boost openssl@3
+
+      - name: 缓存 Windows OpenSSL-Win64
+        id: win-openssl-cache
+        if: runner.os == 'Windows'
+        uses: actions/cache@v6
+        with:
+          path: C:\Program Files\OpenSSL-Win64
+          key: windows-openssl-choco-v1
+
+      - name: 安装 Windows 平台依赖（OpenSSL）
+        if: runner.os == 'Windows' && steps.win-openssl-cache.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: choco install openssl -y --no-progress
+
+      - name: 配置 Windows MSVC 编译环境
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: 预热 ccache 缓存（Linux / macOS）
+        if: runner.os != 'Windows'
+        uses: hendrikmuhs/ccache-action@v1.2.28
+        with:
+          key: desktop-${{ runner.os }}-lt2.1.3-ossl3.5.10
+          save: true
+
+      - name: 缓存 Desktop CMake FetchContent 源码依赖
+        uses: actions/cache@v6
+        with:
+          path: native/magplay-libtorrent/build/desktop/_deps/*-src
+          key: lt-deps-desktop-${{ runner.os }}-lt2.1.3-h0.18.3-j3.11.3-b1.86.0-v1
+          restore-keys: |
+            lt-deps-desktop-${{ runner.os }}-
+
+      - name: 预拉取源码并预编译 libtorrent（Linux / macOS 含 ccache）
+        working-directory: native/magplay-libtorrent
+        shell: bash
+        env:
+          CCACHE_NOHASHDIR: "1"
+          CCACHE_SLOPPINESS: time_macros
+        run: |
+          export CCACHE_BASEDIR="$PWD"
+          EXTRA_ARGS=("-DMAGPLAY_USE_OPENSSL=ON")
+          if [ "$RUNNER_OS" = "macOS" ]; then
+            EXTRA_ARGS+=("-DOPENSSL_ROOT_DIR=$(brew --prefix openssl@3)")
+          elif [ "$RUNNER_OS" = "Windows" ]; then
+            EXTRA_ARGS+=("-DOPENSSL_ROOT_DIR=/c/Program Files/OpenSSL-Win64" "-DOPENSSL_USE_STATIC_LIBS=OFF")
+          fi
+          for dep in httplib nlohmann_json boost_headers libtorrent; do
+            SRC="$PWD/build/desktop/_deps/${dep}-src"
+            if [ -d "$SRC" ] && [ -n "$(ls -A "$SRC" 2>/dev/null)" ]; then
+              UPPER="$(echo "$dep" | tr '[:lower:]' '[:upper:]')"
+              EXTRA_ARGS+=("-DFETCHCONTENT_SOURCE_DIR_${UPPER}=$SRC")
+            fi
+          done
+          if [ "$RUNNER_OS" != "Windows" ] && command -v ccache >/dev/null 2>&1; then
+            EXTRA_ARGS+=("-DCMAKE_C_COMPILER_LAUNCHER=ccache" "-DCMAKE_CXX_COMPILER_LAUNCHER=ccache")
+          fi
+          cmake -S . -B build/desktop -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DMAGPLAY_BUILD_SHARED=ON \
+            -DMAGPLAY_BUILD_STATIC=OFF \
+            "${EXTRA_ARGS[@]}"
+          if [ "$RUNNER_OS" != "Windows" ]; then
+            cmake --build build/desktop --target torrent-rasterbar -j
+          fi

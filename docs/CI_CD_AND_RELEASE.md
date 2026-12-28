@@ -4,17 +4,17 @@
 
 ## 工作流目录结构
 
-- `.github/workflows/ci.yml`：主编排入口（触发：`push` 到 `main` 或 `v*` 标签、`pull_request` 到 `main`、`workflow_dispatch`）。
-  - 第一阶段：`shared-tests`（`ubuntu-latest` 执行 `./gradlew :shared:desktopTest`）。
-  - 第二阶段：并行调用 `build-android.yml`、`build-desktop.yml`、`build-ios.yml`。
-  - 第三阶段：仅在 `refs/tags/v*` 时调用 `release.yml` 汇总并发布 GitHub Release。
+- `.github/workflows/ci.yml`：主编排入口（触发：推送 **`v*` 标签**、`pull_request` 到 `main`、`workflow_dispatch`；直接推送 `main` 不触发）。
+  - `shared-tests` 与 `android-build`、`desktop-build`、`ios-build` **完全并行**执行（不再串行阻塞关键路径）。
+  - `release` 仅在 `refs/tags/v*` 且单测与三端构建全部通过时汇总并发布 GitHub Release。
+- `.github/workflows/warm-cache.yml`：手动触发的缓存预热工作流（`workflow_dispatch`），在 `main` 分支上运行一次即可将 Android SDK、四架构 OpenSSL、FetchContent 源码与 `ccache`（`libtorrent-rasterbar`）缓存写入 `refs/heads/main`，供后续所有 `v*` 标签跨版本只读命中（依赖版本升级时再手动重跑）。
 - `.github/actions/setup-jvm`：统一配置 JDK 21 与 Gradle 缓存。
 
 ## 各平台构建要点
 
 ### Android（`build-android.yml`）
-- runner：`ubuntu-latest`；使用 CMake + NDK `30.0.14904198` 交叉编译 `arm64-v8a`、`armeabi-v7a`、`x86_64`、`x86` 四个 ABI 的 OpenSSL `3.5.10` 静态库与 `libmagplay_libtorrent.so`（含 `libtorrent 2.1.3`、`16 KB` 页对齐）。
-- 缓存 Android SDK `platforms;android-37.2`、`build-tools;37.0.0` 与 `ndk;30.0.14904198`。
+- runner：`ubuntu-latest`；`android-native` matrix **并行**交叉编译 `arm64-v8a`、`armeabi-v7a`、`x86_64`、`x86` 四个 ABI（复用 `scripts/build-openssl-android.sh`，接入 `ccache` 与 `-DFETCHCONTENT_SOURCE_DIR_*`），再由 `android-apk` 汇总打入 `jniLibs` 打包 APK。
+- `android-apk` 缓存恢复前先移交预置 `build-tools/37.0.0` 目录权限（消除 `tar exit code 2`），仅按需安装缺失的 SDK/NDK 组件。
 - 非 PR 且配置了以下 Secrets 时打签名 Release APK，否则回退 Debug APK：
   - `KEYSTORE`（Base64 编码的 keystore）
   - `SIGNING_KEY_ALIAS`
@@ -42,7 +42,8 @@
    - `README.md`：顶部 `version-vX.Y.Z` 徽章。
 2. **更新 `CHANGELOG.md`**：在顶部新增 `## [vX.Y.Z] - YYYY-MM-DD`，按 `✨ 新特性` / `⚡ 性能与播放优化` / `🐛 问题修复` / `🔐 权限与平台体验` / `🔧 构建与版本` 分类记录实际变更并补上 compare 链接。
 3. **打标签并推送触发发版**：
-   - `ci.yml` 已按 `github.sha` 配置并发组（`cancel-in-progress: true`），同时推送 `main` 与 `vX.Y.Z` 标签时会自动取消重复的 `main` 构建，仅保留标签发版流水线。
+   - 直接推送 `main` 不会触发 `ci.yml`；仅推送 `vX.Y.Z` 标签时触发全平台构建与 Release 发布。
+   - 如升级了 OpenSSL / `libtorrent` / SDK 版本，在 `main` 上手动执行一次 `gh workflow run warm-cache.yml --ref main` 更新共享缓存即可。
 4. **Release 命名与产物核对（`release.yml`）**：
    - 标题表达式须使用 `MagPlay ${{ github.ref_name }}`（勿写成 shell 变量 `${GITHUB_REF_NAME}`）。
    - 统一命名为 `MagPlay-v{version}-*`，核对全部 9 个资产齐全：

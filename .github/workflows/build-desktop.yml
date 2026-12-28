@@ -18,7 +18,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - name: 检出代码
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: 配置 JDK 与 Gradle 缓存
         uses: ./.github/actions/setup-jvm
@@ -29,14 +29,22 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends cmake ninja-build libboost-dev libssl-dev
+          sudo apt-get install -y --no-install-recommends ninja-build libboost-dev libssl-dev
 
       - name: 安装 macOS 平台依赖（Boost / OpenSSL / Ninja）
         if: runner.os == 'macOS'
         run: brew install cmake ninja boost openssl@3
 
-      - name: 安装 Windows 平台依赖（OpenSSL）
+      - name: 缓存 Windows OpenSSL-Win64
+        id: win-openssl-cache
         if: runner.os == 'Windows'
+        uses: actions/cache@v6
+        with:
+          path: C:\Program Files\OpenSSL-Win64
+          key: windows-openssl-choco-v1
+
+      - name: 安装 Windows 平台依赖（OpenSSL）
+        if: runner.os == 'Windows' && steps.win-openssl-cache.outputs.cache-hit != 'true'
         shell: pwsh
         run: choco install openssl -y --no-progress
 
@@ -46,23 +54,51 @@ jobs:
         with:
           arch: x64
 
+      - name: 恢复 ccache 缓存（Linux / macOS）
+        if: runner.os != 'Windows'
+        uses: hendrikmuhs/ccache-action@v1.2.28
+        with:
+          key: desktop-${{ runner.os }}-lt2.1.3-ossl3.5.10
+          save: false
+
+      - name: 缓存 Desktop CMake FetchContent 源码依赖
+        uses: actions/cache@v6
+        with:
+          path: native/magplay-libtorrent/build/desktop/_deps/*-src
+          key: lt-deps-desktop-${{ runner.os }}-lt2.1.3-h0.18.3-j3.11.3-b1.86.0-v1
+          restore-keys: |
+            lt-deps-desktop-${{ runner.os }}-
+
       - name: 编译当前平台 Desktop 原生引擎库
         working-directory: native/magplay-libtorrent
         shell: bash
+        env:
+          CCACHE_NOHASHDIR: "1"
+          CCACHE_SLOPPINESS: time_macros
         run: |
-          OPENSSL_ARGS=("-DMAGPLAY_USE_OPENSSL=ON")
+          export CCACHE_BASEDIR="$PWD"
+          EXTRA_ARGS=("-DMAGPLAY_USE_OPENSSL=ON")
           if [ "$RUNNER_OS" = "macOS" ]; then
-            OPENSSL_ARGS+=("-DOPENSSL_ROOT_DIR=$(brew --prefix openssl@3)")
+            EXTRA_ARGS+=("-DOPENSSL_ROOT_DIR=$(brew --prefix openssl@3)")
           elif [ "$RUNNER_OS" = "Windows" ]; then
-            # 使用动态链接 OpenSSL 匹配 MSVC 默认 /MD 运行库，避免静态 /MT 引发 LNK2038；
-            # 下一步会一并拷入 libcrypto/libssl DLL
-            OPENSSL_ARGS+=("-DOPENSSL_ROOT_DIR=/c/Program Files/OpenSSL-Win64" "-DOPENSSL_USE_STATIC_LIBS=OFF")
+            # 使用动态链接 OpenSSL 匹配 MSVC 默认 /MD 运行库，避免静态 /MT 引发 LNK2038
+            EXTRA_ARGS+=("-DOPENSSL_ROOT_DIR=/c/Program Files/OpenSSL-Win64" "-DOPENSSL_USE_STATIC_LIBS=OFF")
+          fi
+          for dep in httplib nlohmann_json boost_headers libtorrent; do
+            SRC="$PWD/build/desktop/_deps/${dep}-src"
+            if [ -d "$SRC" ] && [ -n "$(ls -A "$SRC" 2>/dev/null)" ]; then
+              UPPER="$(echo "$dep" | tr '[:lower:]' '[:upper:]')"
+              EXTRA_ARGS+=("-DFETCHCONTENT_SOURCE_DIR_${UPPER}=$SRC")
+            fi
+          done
+          if [ "$RUNNER_OS" != "Windows" ] && command -v ccache >/dev/null 2>&1; then
+            EXTRA_ARGS+=("-DCMAKE_C_COMPILER_LAUNCHER=ccache" "-DCMAKE_CXX_COMPILER_LAUNCHER=ccache")
           fi
           cmake -S . -B build/desktop -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
             -DMAGPLAY_BUILD_SHARED=ON \
             -DMAGPLAY_BUILD_STATIC=OFF \
-            "${OPENSSL_ARGS[@]}"
+            "${EXTRA_ARGS[@]}"
           cmake --build build/desktop --config Release -j
 
       - name: 拷入桌面端资源目录以便打包进安装包
@@ -76,7 +112,6 @@ jobs:
               cp -f "$f" composeApp/src/desktopMain/resources/
             fi
           done
-          # 若 Windows OpenSSL 回退为动态链接，一并打入资源目录避免缺少 DLL
           if [ "$RUNNER_OS" = "Windows" ] && [ -d "/c/Program Files/OpenSSL-Win64/bin" ]; then
             for dll in /c/Program\ Files/OpenSSL-Win64/bin/libcrypto-*.dll \
                        /c/Program\ Files/OpenSSL-Win64/bin/libssl-*.dll; do
@@ -105,11 +140,8 @@ jobs:
             fi
           done
 
-      - name: 上传 Desktop 安装包与原生库
-        uses: actions/upload-artifact@v4
+      - name: 上传 Desktop 安装包产物
+        uses: actions/upload-artifact@v7
         with:
           name: magplay-desktop-${{ runner.os }}
-          path: |
-            composeApp/build/compose/binaries/main/**/*
-            native/magplay-libtorrent/build/desktop/libmagplay_libtorrent.*
-            native/magplay-libtorrent/build/desktop/magplay_libtorrent.dll
+          path: composeApp/build/compose/binaries/main/**/*
