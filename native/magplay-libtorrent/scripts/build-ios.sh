@@ -22,7 +22,7 @@ if [ ! -f "$OPENSSL_PREFIX/lib/libcrypto.a" ]; then
     cd "$OSSL_BUILD"
     "$SRC_DIR/Configure" ios64-xcrun \
       -mios-version-min="$DEPLOY_TARGET" \
-      no-shared no-tests no-apps no-docs \
+      no-shared no-tests no-apps no-docs no-jitter no-zstd \
       --prefix="$OPENSSL_PREFIX" \
       --openssldir="$OPENSSL_PREFIX"
     make -j"$(sysctl -n hw.ncpu)"
@@ -31,6 +31,9 @@ if [ ! -f "$OPENSSL_PREFIX/lib/libcrypto.a" ]; then
 fi
 
 echo "正在编译 iOS 真机 arm64 libmagplay_libtorrent.a (Deployment Target=$DEPLOY_TARGET, OpenSSL=ON)..."
+
+unset PKG_CONFIG_PATH
+export PKG_CONFIG_LIBDIR="$OPENSSL_PREFIX/lib/pkgconfig"
 
 cmake -S "$ROOT" -B "$BUILD_DIR" -G Ninja \
   -DCMAKE_SYSTEM_NAME=iOS \

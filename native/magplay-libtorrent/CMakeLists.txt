@@ -19,9 +19,14 @@ if(MAGPLAY_USE_OPENSSL)
         set(OPENSSL_USE_STATIC_LIBS ON CACHE BOOL "" FORCE)
     endif()
     # Android/iOS 交叉编译工具链限制了 CMAKE_FIND_ROOT_PATH_MODE_*，
-    # 必须将显式传入的 OPENSSL_ROOT_DIR 加入查找根路径，否则 find_package(OpenSSL) 会忽略它
+    # 必须将显式传入的 OPENSSL_ROOT_DIR 加入查找根路径，并隔离宿主 pkg-config
+    # 以防 FindOpenSSL 把 Ubuntu/macOS 宿主的 libjitterentropy.a / zstd 等写入链接参数
     if(OPENSSL_ROOT_DIR)
         list(APPEND CMAKE_FIND_ROOT_PATH "${OPENSSL_ROOT_DIR}")
+        if(ANDROID OR (APPLE AND CMAKE_SYSTEM_NAME STREQUAL "iOS"))
+            set(ENV{PKG_CONFIG_LIBDIR} "${OPENSSL_ROOT_DIR}/lib/pkgconfig")
+            unset(ENV{PKG_CONFIG_PATH})
+        endif()
     endif()
     find_package(OpenSSL QUIET)
     if(OpenSSL_FOUND)
