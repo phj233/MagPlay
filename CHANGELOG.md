@@ -2,6 +2,31 @@
 
 本项目的所有重要变更均记录在此文件中，版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [v0.5.0] - 2026-12-28
+
+### ✨ 新特性
+- **全面重构为 C++17 `libtorrent-rasterbar 2.1.3` + `cpp-httplib` 引擎**：完整移除旧 Rust `librqbit` 与 `rustls`，统一由单一 CMake 构建体系驱动 Android（4 ABI，16 KB ELF 页对齐）、Desktop（Windows/Linux/macOS）与 iOS（`arm64`）。
+- **启用 OpenSSL `3.5.10`、MSE/PE 加密与 WebTorrent**：四端默认开启协议加密、HTTPS Tracker、`wss://` Tracker / WebRTC peers、BEP 55（`ut_holepunch`）、NAT-PMP/PCP 与增强 DHT（BEP 5/32/42），并提供用户自定义开关。
+- **内置 C++ 分包 MCP 调试服务（`/mcp`）**：提供 21 个引擎、任务、分片、节点、Tracker 与播放器实时状态工具（JSON-RPC 2.0 Streamable HTTP，仅监听 `127.0.0.1` 并拦截跨域 `Origin`）；设置页新增开关与 `adb forward` 一键复制。
+- **双层反吸血保护**：开启 `libtorrent` 原生 `anti_leech` + `rate_based_choker` + `ban_web_seeds` + 禁止单 IP 多连接，并新增按客户端名称/Peer ID（Gopeed、迅雷等）与零回传行为的会话级自动封禁（可开关，与用户订阅黑白名单合并生效）。
+- **全平台能力对齐**：补齐 iOS `NWPathMonitor` 网络切换 1.5s 防抖重同步、`AVPlayer` 完整 `PlayerController`/250ms 快照/轨道切换/退避重试；Desktop 支持自动探测 `mpv`/`VLC`/`IINA`/`ffplay` 并透传断点续播参数。
+
+### ⚡ 性能与播放优化
+- **修复 `cpp-httplib` 双重 `Range` 校验引发的 HTTP `416` 与 `2 * start` 偏移错乱**，将完整 `file_size` 交由框架原生处理 `206 Partial Content`。
+- **修复 `6.8 GB` 前瞻窗口退化 Bug**：钳制 `prioritize_stream_range` 窗口在 `32~64 MiB`，启用 `sequential_download`；`cur_p` / `cur_p+1` 设为 `top_priority (7)` 并在 Seek 时降级旧窗口优先级、尾部 `moov` 探测不误清主窗口 deadline。
+- **消除 `alert_loop()` 全局锁 `mu_` 阻塞与 HTTP 线程池饥饿**：改为无锁 `wait_for_alert`、`player_state_mu_` 独立锁、`24` 线程池与 `sink.is_writable()` 立即中断旧 Seek 等待；真机实测 `Range` 响应由 `2.6~3.2s` 降至 `19~27ms`，`/mcp` 由 `5.3s` 降至 `58~133ms`。
+- **完整闭环**：补齐 `lt_dht.state` 读写、周期与停止时 `.fastresume` 落盘、真实并发 UDP/HTTP Tracker 探测与 `h.trackers()` 重汇报、IP 黑白名单热重载、`list_only` 临时任务清理与 `initial_peers`/`seen_peers` 复用。
+
+### 🐛 问题修复与 UI/UX 优化
+- **播放页分段 Tab 红色角标**：`MagPlayGlassSegmentedTabRow` 支持右上角红色数字角标，播放页 `节点` / `Tracker` 标题不再被截断为 `节点 (...` / `Track...`。
+- **节点列表、Tracker 与键值行排版优化**：`PlayerPeersTab` 改用 `FlowRow` 展示协议/完成率/状态标签并将 IP 与累计流量分行展示，避免长 IPv6 地址挤掉累计流量与客户端名；`TrackerRow` 错误提示与 `GlassKeyValueRow` 数值支持两行显示。
+- 清理软件内全部旧 Rust / `rust-tls` / `Tokio` / `dht.json` / `2.0.16` 残留文案。
+
+### 🔧 CI/CD 与构建修复
+- 修复 `release.yml` 误引用 `magplay-android-apk`（应为 `magplay-android-apks`）导致发版漏打包 APK 的问题。
+- 修复 `build-desktop.yml` Windows 缺少 `ilammy/msvc-dev-cmd`、`CMakeLists.txt` MSVC 编译参数兼容，以及 `build-ios.sh` 未合并静态依赖库（改用 `libtool -static`）。
+- 对第三方 `torrent-rasterbar` 静默上游编译警告，保持自研源码严格 `-Wall -Wextra` 0 警告。
+
 ## [v0.4.0] - 2026-12-26
 
 ### ✨ 新特性

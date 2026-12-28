@@ -27,15 +27,10 @@ kotlin {
 
     jvm("desktop")
 
-    listOf(
-        iosArm64(),
-        iosSimulatorArm64(),
-    ).forEach { target ->
-        target.binaries.framework {
-            baseName = "ComposeApp"
-            isStatic = true
-            export(project(":shared"))
-        }
+    iosArm64().binaries.framework {
+        baseName = "ComposeApp"
+        isStatic = true
+        export(project(":shared"))
     }
 
     applyDefaultHierarchyTemplate()
@@ -91,10 +86,10 @@ compose.desktop {
             packageVersion = "1.0.0"
             description = "Cross-platform magnet streaming player"
             windows {
-                msiPackageVersion = "0.4.0"
+                msiPackageVersion = "0.5.0"
             }
             linux {
-                debPackageVersion = "0.4.0"
+                debPackageVersion = "0.5.0"
             }
             macOS {
                 bundleID = "top.phj233.magplay"

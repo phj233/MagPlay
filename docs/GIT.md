@@ -9,7 +9,7 @@
 - 提交信息沿用 `<emoji> (<scope>): <中文简述>`，常见前缀：
   - `✨ (torrent):` / `✨ (player):` / `✨ (tracker):` 新特性
   - `🐛 (player):` / `🐛 (ci):` / `🐛 (storage):` 问题修复
-  - `🔧 (librqbit):` / `🔧 (ios):` 补丁、工具链或配置调整
+  - `🔧 (libtorrent):` / `🔧 (ios):` 补丁、工具链或配置调整
   - `♻️ (ci):` / `♻️ (ui):` 重构
   - `⚡ (ci):` / `⚡ (player):` 性能优化
   - `🔐 (platform):` 权限与安全相关

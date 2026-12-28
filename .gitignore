@@ -17,3 +17,5 @@ signing.properties
 # C++ 原生构建产物
 native/magplay-libtorrent/build/
 androidApp/src/main/jniLibs/
+# 内部实现与交接文档
+docs/impl/
