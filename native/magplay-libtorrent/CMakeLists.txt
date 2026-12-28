@@ -197,6 +197,7 @@ foreach(tgt IN LISTS ACTIVE_TARGETS)
         # 显式对齐 16 KB ELF 页大小，兼容 Android 15+ 16 KB 页面设备
         target_link_options(${tgt} PRIVATE "-Wl,-z,max-page-size=16384")
     elseif(WIN32)
+        target_compile_definitions(${tgt} PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
         target_link_libraries(${tgt} PRIVATE ws2_32 iphlpapi bcrypt crypt32)
     endif()
     if(MSVC)

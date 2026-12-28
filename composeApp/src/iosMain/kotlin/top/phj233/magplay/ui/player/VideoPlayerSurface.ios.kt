@@ -114,10 +114,11 @@ actual fun VideoPlayerSurface(
 
     fun readSelectionTracks(
         item: AVPlayerItem?,
-        characteristic: String,
+        characteristic: String?,
         fallbackPrefix: String,
     ): Pair<List<MediaTrackInfo>, Boolean> {
-        val group = item?.asset?.mediaSelectionGroupForMediaCharacteristic(characteristic)
+        val key = characteristic ?: return emptyList<MediaTrackInfo>() to false
+        val group = item?.asset?.mediaSelectionGroupForMediaCharacteristic(key)
             ?: return emptyList<MediaTrackInfo>() to false
         val selectedOption = item.selectedMediaOptionInMediaSelectionGroup(group)
         val tracks = group.options.mapIndexedNotNull { index, raw ->
@@ -125,12 +126,12 @@ actual fun VideoPlayerSurface(
             val lang = option.extendedLanguageTag.orEmpty()
             val label = option.displayName.takeIf { it.isNotBlank() } ?: "$fallbackPrefix ${index + 1}"
             MediaTrackInfo(
-                groupIndex = if (characteristic == AVMediaCharacteristicAudible) 0 else 1,
+                groupIndex = if (key == AVMediaCharacteristicAudible) 0 else 1,
                 trackIndex = index,
-                id = "$characteristic:$index:$lang",
+                id = "$key:$index:$lang",
                 label = label,
                 language = lang,
-                formatLabel = option.mediaType,
+                formatLabel = option.mediaType.orEmpty(),
                 isSelected = option == selectedOption,
                 isSupported = true,
             )
@@ -193,9 +194,10 @@ actual fun VideoPlayerSurface(
         )
     }
 
-    fun selectMediaTrack(characteristic: String, trackIndex: Int?) {
+    fun selectMediaTrack(characteristic: String?, trackIndex: Int?) {
+        val key = characteristic ?: return
         val item = viewController.player?.currentItem ?: return
-        val group: AVMediaSelectionGroup = item.asset.mediaSelectionGroupForMediaCharacteristic(characteristic) ?: return
+        val group: AVMediaSelectionGroup = item.asset.mediaSelectionGroupForMediaCharacteristic(key) ?: return
         val option = trackIndex?.let { group.options.getOrNull(it) as? AVMediaSelectionOption }
         if (option != null || group.allowsEmptySelection) {
             item.selectMediaOption(option, group)
