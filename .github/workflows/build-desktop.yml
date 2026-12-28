@@ -1,4 +1,4 @@
-# 可复用工作流：Desktop 三端（Linux / Windows / macOS）原生库与安装包构建
+# 可复用工作流：Desktop 三端（Linux / Windows / macOS）CMake libtorrent 原生库与安装包构建
 name: Build Desktop
 
 on:
@@ -7,13 +7,6 @@ on:
       java-version:
         type: string
         default: "21"
-      rust-version:
-        type: string
-        default: "1.96.0"
-
-env:
-  CARGO_INCREMENTAL: "0"
-  RUSTFLAGS: "-C debuginfo=0"
 
 jobs:
   desktop-build:
@@ -32,14 +25,65 @@ jobs:
         with:
           java-version: ${{ inputs.java-version }}
 
-      - name: 配置 Rust 与 Cargo 缓存
-        uses: ./.github/actions/setup-rust
+      - name: 安装 Linux 平台依赖（Boost / OpenSSL / Ninja）
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends cmake ninja-build libboost-dev libssl-dev
+
+      - name: 安装 macOS 平台依赖（Boost / OpenSSL / Ninja）
+        if: runner.os == 'macOS'
+        run: brew install cmake ninja boost openssl@3
+
+      - name: 安装 Windows 平台依赖（OpenSSL）
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: choco install openssl -y --no-progress
+
+      - name: 配置 Windows MSVC 编译环境
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@v1
         with:
-          rust-version: ${{ inputs.rust-version }}
+          arch: x64
 
       - name: 编译当前平台 Desktop 原生引擎库
-        working-directory: native/magplay-torrent
-        run: cargo build --release
+        working-directory: native/magplay-libtorrent
+        shell: bash
+        run: |
+          OPENSSL_ARGS=("-DMAGPLAY_USE_OPENSSL=ON")
+          if [ "$RUNNER_OS" = "macOS" ]; then
+            OPENSSL_ARGS+=("-DOPENSSL_ROOT_DIR=$(brew --prefix openssl@3)")
+          elif [ "$RUNNER_OS" = "Windows" ]; then
+            # 使用动态链接 OpenSSL 匹配 MSVC 默认 /MD 运行库，避免静态 /MT 引发 LNK2038；
+            # 下一步会一并拷入 libcrypto/libssl DLL
+            OPENSSL_ARGS+=("-DOPENSSL_ROOT_DIR=/c/Program Files/OpenSSL-Win64" "-DOPENSSL_USE_STATIC_LIBS=OFF")
+          fi
+          cmake -S . -B build/desktop -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DMAGPLAY_BUILD_SHARED=ON \
+            -DMAGPLAY_BUILD_STATIC=OFF \
+            "${OPENSSL_ARGS[@]}"
+          cmake --build build/desktop --config Release -j
+
+      - name: 拷入桌面端资源目录以便打包进安装包
+        shell: bash
+        run: |
+          mkdir -p composeApp/src/desktopMain/resources
+          for f in native/magplay-libtorrent/build/desktop/libmagplay_libtorrent.so \
+                   native/magplay-libtorrent/build/desktop/libmagplay_libtorrent.dylib \
+                   native/magplay-libtorrent/build/desktop/magplay_libtorrent.dll; do
+            if [ -f "$f" ]; then
+              cp -f "$f" composeApp/src/desktopMain/resources/
+            fi
+          done
+          # 若 Windows OpenSSL 回退为动态链接，一并打入资源目录避免缺少 DLL
+          if [ "$RUNNER_OS" = "Windows" ] && [ -d "/c/Program Files/OpenSSL-Win64/bin" ]; then
+            for dll in /c/Program\ Files/OpenSSL-Win64/bin/libcrypto-*.dll \
+                       /c/Program\ Files/OpenSSL-Win64/bin/libssl-*.dll; do
+              [ -f "$dll" ] && cp -f "$dll" composeApp/src/desktopMain/resources/ || true
+            done
+          fi
+          ls -lh composeApp/src/desktopMain/resources/
 
       - name: 打包 Desktop 应用分发产物
         shell: bash
@@ -67,5 +111,5 @@ jobs:
           name: magplay-desktop-${{ runner.os }}
           path: |
             composeApp/build/compose/binaries/main/**/*
-            native/magplay-torrent/target/release/libmagplay_torrent.*
-            native/magplay-torrent/target/release/magplay_torrent.dll
+            native/magplay-libtorrent/build/desktop/libmagplay_libtorrent.*
+            native/magplay-libtorrent/build/desktop/magplay_libtorrent.dll

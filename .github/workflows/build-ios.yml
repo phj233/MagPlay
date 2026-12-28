@@ -1,4 +1,4 @@
-# 可复用工作流：在 macOS 上编译 iOS 静态库、Release 框架与未签名 IPA（供自签侧载）
+# 可复用工作流：在 macOS 上使用 CMake 编译 iOS 静态库、Release 框架与未签名 IPA
 name: Build iOS
 
 on:
@@ -7,14 +7,9 @@ on:
       java-version:
         type: string
         default: "21"
-      rust-version:
-        type: string
-        default: "1.96.0"
 
 env:
-  CARGO_INCREMENTAL: "0"
-  RUSTFLAGS: "-C debuginfo=0"
-  # 与 Kotlin/Native 默认最低系统版本保持一致，防止 C 依赖与 Rust 链接目标错配
+  # 与 Kotlin/Native 默认最低系统版本保持一致
   IPHONEOS_DEPLOYMENT_TARGET: "15.0"
 
 jobs:
@@ -30,14 +25,8 @@ jobs:
         with:
           java-version: ${{ inputs.java-version }}
 
-      - name: 配置 Rust 与 iOS 真机目标缓存
-        uses: ./.github/actions/setup-rust
-        with:
-          rust-version: ${{ inputs.rust-version }}
-          # 仅安装并编译真机 arm64 目标，避免重复编译未使用的模拟器双架构
-          targets: aarch64-apple-ios
-          # 将最低系统版本纳入缓存键，避免复用不同 Deployment Target 的 C 目标文件
-          cache-env-vars: IPHONEOS_DEPLOYMENT_TARGET
+      - name: 安装 CMake 与 Ninja
+        run: brew install cmake ninja
 
       - name: 缓存 Kotlin/Native LLVM 工具链 (~/.konan)
         uses: actions/cache@v4
@@ -47,11 +36,23 @@ jobs:
           restore-keys: |
             konan-${{ runner.os }}-${{ runner.arch }}-
 
-      - name: 构建 iOS 真机 arm64 静态库
-        working-directory: native/magplay-torrent
+      - name: 缓存 iOS OpenSSL 静态库
+        uses: actions/cache@v4
+        with:
+          path: native/magplay-libtorrent/build/openssl-ios-arm64
+          key: ios-openssl-3.5.10-dt${{ env.IPHONEOS_DEPLOYMENT_TARGET }}-v1
+
+      - name: 缓存 iOS CMake FetchContent 源码依赖
+        uses: actions/cache@v4
+        with:
+          path: native/magplay-libtorrent/build/ios-arm64/_deps/*-src
+          key: lt-deps-ios-${{ hashFiles('native/magplay-libtorrent/CMakeLists.txt') }}
+
+      - name: 构建 iOS 真机 arm64 静态库 (libmagplay_libtorrent.a)
+        working-directory: native/magplay-libtorrent
         run: |
-          chmod +x build-unix.sh
-          ./build-unix.sh ios-device
+          chmod +x scripts/build-ios.sh
+          ./scripts/build-ios.sh
 
       - name: 链接 iOS 真机 Release ComposeApp Framework
         run: ./gradlew :composeApp:linkReleaseFrameworkIosArm64

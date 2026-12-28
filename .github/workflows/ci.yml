@@ -1,5 +1,5 @@
 # MagPlay 跨平台 CI/CD 主编排工作流
-# 拆分结构：复合 Actions（JDK/Gradle、Rust/Cargo 缓存）+ 各平台可复用工作流
+# 拆分结构：复合 Actions（JDK/Gradle 缓存）+ 各平台 CMake/libtorrent 可复用工作流
 name: MagPlay CI
 
 on:
@@ -30,7 +30,7 @@ jobs:
       - name: 执行 shared 桌面端单元测试
         run: ./gradlew :shared:desktopTest
 
-  # 第二阶段：Android / Desktop / iOS 并行交叉编译与打包（全部复用 Gradle/Cargo/SDK/konan 缓存）
+  # 第二阶段：Android / Desktop / iOS 并行交叉编译与打包
   android-build:
     needs: shared-tests
     uses: ./.github/workflows/build-android.yml
