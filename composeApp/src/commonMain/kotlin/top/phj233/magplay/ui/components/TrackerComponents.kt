@@ -117,7 +117,7 @@ fun TrackerRow(
                 )
                 Text(
                     text = statusText,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     style = MiuixTheme.textStyles.footnote2,
                     color = statusColor,

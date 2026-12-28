@@ -271,7 +271,7 @@ fun SettingsScreen(
                     GlassInsetDivider(isDark)
                     ArrowPreference(
                         title = "关于与引擎状态",
-                        summary = if (engineRunning) "librqbit 9.1.0 · 运行中" else "librqbit 9.1.0 · 待机",
+                        summary = if (engineRunning) "libtorrent 2.1.3 · 运行中" else "libtorrent 2.1.3 · 待机",
                         startAction = {
                             PreferenceIcon(
                                 icon = MiuixIcons.Symbol.Info.toImageVector(),

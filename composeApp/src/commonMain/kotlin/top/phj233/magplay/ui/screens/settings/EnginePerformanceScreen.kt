@@ -46,7 +46,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
 /**
- * 二级页面：librqbit 并发与性能参数调节。
+ * 二级页面：libtorrent 并发与性能参数调节。
  * 区分「重启引擎生效」的结构性并发参数与「即时热生效」的传输限速参数，提供一键预设与待重启提醒。
  */
 @Composable
@@ -55,12 +55,14 @@ fun EnginePerformanceScreen(
     config: EnginePerformanceConfig,
     appliedConfig: EnginePerformanceConfig?,
     engineRunning: Boolean,
+    streamBaseUrl: String? = null,
     isRestarting: Boolean,
     pageBackdrop: Backdrop,
     contentPadding: PaddingValues,
     onUpdate: (hotApplyLimits: Boolean, (EnginePerformanceConfig) -> EnginePerformanceConfig) -> Unit,
     onRestartEngine: () -> Unit,
     onReset: () -> Unit,
+    onNotify: (String) -> Unit = {},
 ) {
     val haptic = LocalHapticFeedback.current
     val accent = MagPlayPalette.accent(isDark)
@@ -199,12 +201,62 @@ fun EnginePerformanceScreen(
                     )
                     GlassInsetDivider(isDark)
                     SwitchPreference(
+                        title = "NAT-PMP / PCP 映射",
+                        summary = "适配 OpenWrt / Apple 等支持 NAT-PMP/PCP 的路由器",
+                        checked = config.enableNatPmp,
+                        onCheckedChange = { enabled ->
+                            haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                            onUpdate(false) { it.copy(presetIndex = 4, enableNatPmp = enabled) }
+                        },
+                    )
+                    GlassInsetDivider(isDark)
+                    SwitchPreference(
+                        title = "MSE/PE 协议加密",
+                        summary = "优先使用加密握手减少明文 BT 干扰（OpenSSL 构建下生效）",
+                        checked = config.enableEncryption,
+                        onCheckedChange = { enabled ->
+                            haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                            onUpdate(false) { it.copy(presetIndex = 4, enableEncryption = enabled) }
+                        },
+                    )
+                    GlassInsetDivider(isDark)
+                    SwitchPreference(
+                        title = "WebTorrent（wss / WebRTC）",
+                        summary = "连接网页端与 WebRTC 节点扩充冷门源（libtorrent 2.1 + OpenSSL 生效）",
+                        checked = config.enableWebtorrent,
+                        onCheckedChange = { enabled ->
+                            haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                            onUpdate(false) { it.copy(presetIndex = 4, enableWebtorrent = enabled) }
+                        },
+                    )
+                    GlassInsetDivider(isDark)
+                    SwitchPreference(
+                        title = "DHT 活跃探测与扩展路由表",
+                        summary = "加速冷门种子节点发现（BEP 5/32/42），略增少量后台流量",
+                        checked = config.enableDhtAggressive,
+                        onCheckedChange = { enabled ->
+                            haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                            onUpdate(false) { it.copy(presetIndex = 4, enableDhtAggressive = enabled) }
+                        },
+                    )
+                    GlassInsetDivider(isDark)
+                    SwitchPreference(
                         title = "LSD 局域网发现 (BEP-14)",
                         summary = "同一 Wi-Fi / 局域网内零外网带宽高速互传",
                         checked = config.enableLsd,
                         onCheckedChange = { enabled ->
                             haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
                             onUpdate(false) { it.copy(presetIndex = 4, enableLsd = enabled) }
+                        },
+                    )
+                    GlassInsetDivider(isDark)
+                    SwitchPreference(
+                        title = "反吸血客户端拦截",
+                        summary = "按客户端/Peer ID（Gopeed、迅雷等）与零回传行为自动临时封禁，避免挤占带宽",
+                        checked = config.enableAntiLeech,
+                        onCheckedChange = { enabled ->
+                            haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                            onUpdate(false) { it.copy(presetIndex = 4, enableAntiLeech = enabled) }
                         },
                     )
                     GlassInsetDivider(isDark)
@@ -271,7 +323,7 @@ fun EnginePerformanceScreen(
             }
         }
 
-        // 客户端身份标识（默认 rqbit 9.1.0，可切换常见客户端名与 Peer ID）
+        // 客户端身份标识（默认 MagPlay 0.4.0，可切换常见客户端名与 Peer ID）
         item {
             EngineClientIdentitySection(
                 isDark = isDark,
@@ -282,7 +334,7 @@ fun EnginePerformanceScreen(
             )
         }
 
-        // IP 过滤列表（对接 librqbit blocklist_url / allowlist_url）
+        // IP 过滤列表（对接 libtorrent blocklist_url / allowlist_url）
         item {
             EngineIpFilterSection(
                 isDark = isDark,
@@ -351,21 +403,8 @@ fun EnginePerformanceScreen(
                 )
                 GlassGroup(isDark = isDark) {
                     GlassIntSliderRow(
-                        title = "Tokio 网络工作线程",
-                        summary = "0 为自动按设备 CPU 核心数分配异步 I/O 线程",
-                        valueText = if (config.tokioWorkerThreads == 0) "自动" else "${config.tokioWorkerThreads} 线程",
-                        value = config.tokioWorkerThreads,
-                        valueRange = 0..16,
-                        step = 1,
-                        accent = accent,
-                        onValueChange = { next ->
-                            onUpdate(false) { it.copy(presetIndex = 4, tokioWorkerThreads = next) }
-                        },
-                    )
-                    GlassInsetDivider(isDark)
-                    GlassIntSliderRow(
                         title = "磁盘读写与校验线程",
-                        summary = "0 为引擎默认，高带宽 NVMe/UFS 可适当调大",
+                        summary = "0 为引擎默认（映射 libtorrent aio_threads），高带宽 UFS/NVMe 可调大",
                         valueText = if (config.blockingWorkerThreads == 0) "默认" else "${config.blockingWorkerThreads} 线程",
                         value = config.blockingWorkerThreads,
                         valueRange = 0..32,
@@ -414,6 +453,24 @@ fun EnginePerformanceScreen(
                     )
                 }
             }
+        }
+
+        item {
+            EngineNetworkDiagSection(
+                isDark = isDark,
+                accent = accent,
+            )
+        }
+
+        item {
+            EngineMcpSection(
+                isDark = isDark,
+                config = config,
+                streamBaseUrl = streamBaseUrl,
+                accent = accent,
+                onUpdate = onUpdate,
+                onNotify = onNotify,
+            )
         }
 
         item {

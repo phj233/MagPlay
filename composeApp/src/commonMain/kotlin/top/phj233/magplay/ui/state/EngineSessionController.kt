@@ -11,7 +11,7 @@ import top.phj233.magplay.model.EnginePerformanceConfig
 import top.phj233.magplay.util.SessionPathUtils
 
 /**
- * 负责按需启动、热更新限速与重启应用并发参数的内嵌 librqbit 会话控制器。
+ * 负责按需启动、热更新限速与重启应用并发参数的内嵌 libtorrent 会话控制器。
  */
 class EngineSessionController(
     private val engine: TorrentEngine,
@@ -62,6 +62,10 @@ class EngineSessionController(
     suspend fun activeTaskCount(): Int {
         if (!isRunning) return 0
         return engine.listTasks().getOrDefault(emptyList()).size
+    }
+
+    suspend fun reportPlayerState(stateJson: String) {
+        engine.reportPlayerState(stateJson)
     }
 
     suspend fun restartWithCurrentConfig(): Result<Int> {

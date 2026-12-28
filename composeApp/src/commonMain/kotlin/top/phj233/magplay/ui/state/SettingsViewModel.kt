@@ -114,7 +114,7 @@ class SettingsViewModel(
             return
         }
 
-        // librqbit 并发拓扑参数不可原地修改：空队列时防抖自动热重载，有活跃任务时提示用户手动重启以免打断播放
+        // libtorrent 并发拓扑参数不可原地修改：空队列时防抖自动热重载，有活跃任务时提示用户手动重启以免打断播放
         val applied = sessionController.appliedConfig.value
         if (applied != null && nextConfig.hasSameRuntimeTopology(applied)) {
             hotReloadJob?.cancel()

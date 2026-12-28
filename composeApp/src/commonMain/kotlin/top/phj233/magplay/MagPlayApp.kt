@@ -30,7 +30,9 @@ import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import kotlinx.coroutines.delay
 import kotlin.time.Duration.Companion.seconds
+import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
+import top.phj233.magplay.ui.state.EngineSessionController
 import top.phj233.magplay.ui.components.GlassGroup
 import top.phj233.magplay.ui.platform.DeepLinkBridge
 import top.phj233.magplay.ui.platform.SystemBarsAppearance
@@ -417,12 +419,14 @@ fun MagPlayApp() {
                                     config = settings.engineConfig,
                                     appliedConfig = appliedEngineConfig,
                                     engineRunning = magnetVm.streamBaseUrl() != null,
+                                    streamBaseUrl = magnetVm.streamBaseUrl(),
                                     isRestarting = isRestartingEngine,
                                     pageBackdrop = pageBackdrop,
                                     contentPadding = scaffoldPadding,
                                     onUpdate = settingsVm::updateEngineConfig,
                                     onRestartEngine = settingsVm::restartEngine,
                                     onReset = settingsVm::resetEngineConfig,
+                                    onNotify = { localToast = it },
                                 )
 
                                 AppRoute.GlassAppearance -> GlassAppearanceScreen(
@@ -453,6 +457,7 @@ fun MagPlayApp() {
 
                                 is AppRoute.VideoPlayer -> {
                                     val stream = magnetState.activeStream
+                                    val engineController = koinInject<EngineSessionController>()
                                     if (stream != null) {
                                         VideoPlayerScreen(
                                             isDark = isDark,
@@ -477,6 +482,7 @@ fun MagPlayApp() {
                                             onAddTrackers = settingsVm::addTrackers,
                                             onToggleTracker = settingsVm::toggleTracker,
                                             onRemoveTracker = settingsVm::removeTracker,
+                                            onReportPlayerState = engineController::reportPlayerState,
                                             onNotify = { localToast = it },
                                         )
                                     }

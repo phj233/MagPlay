@@ -34,9 +34,9 @@ private data class OpenSourceLibrary(
 
 private val openSourceLibraries = listOf(
     OpenSourceLibrary(
-        name = "librqbit 9.1.0",
-        description = "Rust BitTorrent 与 HTTP Range 流媒体引擎",
-        url = "https://github.com/ikatson/rqbit",
+        name = "libtorrent 2.1.3",
+        description = "C++17 BitTorrent 引擎（配合 cpp-httplib 本地 HTTP Range 流媒体）",
+        url = "https://github.com/arvidn/libtorrent",
     ),
     OpenSourceLibrary(
         name = "Miuix 0.9.5-rc06",
@@ -151,8 +151,8 @@ fun AboutEngineScreen(
                 contentPadding = PaddingValues(18.dp),
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    GlassKeyValueRow("内核", "librqbit 9.1.0 (Rust)")
-                    GlassKeyValueRow("TLS 实现", "rust-tls (无 OpenSSL 依赖)")
+                    GlassKeyValueRow("内核", "libtorrent-rasterbar 2.1.3 (C++17)")
+                    GlassKeyValueRow("TLS / 加密", "OpenSSL 3.5.10（MSE/PE · WebTorrent）")
                     GlassKeyValueRow(
                         label = "本地 HTTP 服务",
                         value = streamBaseUrl ?: "待机（首次解析时按需启动）",
@@ -163,7 +163,7 @@ fun AboutEngineScreen(
                         },
                     )
                     GlassKeyValueRow("流媒体协议", "HTTP Range (206 Partial Content)")
-                    GlassKeyValueRow("DHT 持久化", "已启用（.magplay_session/dht.json）")
+                    GlassKeyValueRow("DHT 持久化", "已启用（.magplay_session/lt_dht.state）")
                 }
             }
         }

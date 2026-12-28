@@ -24,7 +24,7 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
- * IP 过滤列表订阅配置（对接 librqbit 原生 blocklist_url / allowlist_url）。
+ * IP 过滤列表订阅配置（对接 libtorrent 原生 blocklist_url / allowlist_url）。
  */
 @Composable
 internal fun EngineIpFilterSection(

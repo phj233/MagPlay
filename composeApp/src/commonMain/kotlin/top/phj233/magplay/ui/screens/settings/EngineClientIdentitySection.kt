@@ -49,7 +49,7 @@ internal fun EngineClientIdentitySection(
         GlassSectionHeader(
             title = "客户端身份标识",
             trailing = {
-                val label = config.resolveClientIdentity().first ?: "rqbit 9.1.0"
+                val label = config.resolveClientIdentity().first ?: "MagPlay 0.4.0"
                 GlassBadge(text = label, tint = accent)
             },
         )

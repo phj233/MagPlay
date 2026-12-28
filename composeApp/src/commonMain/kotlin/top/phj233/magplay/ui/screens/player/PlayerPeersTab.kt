@@ -3,6 +3,8 @@ package top.phj233.magplay.ui.screens.player
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -110,8 +112,10 @@ internal fun PlayerPeersTab(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
+                        val chokedCount = sortedPeers.count { it.isChoked }
                         Text(
-                            text = "活跃 ${task?.connectedPeers ?: sortedPeers.size} · 做种 ${task?.seeders ?: 0}",
+                            text = "活跃 ${task?.connectedPeers ?: sortedPeers.size} · 做种 ${task?.seeders ?: 0}" +
+                                if (chokedCount > 0) " · 阻塞 $chokedCount" else "",
                             style = MiuixTheme.textStyles.body2.copy(fontWeight = FontWeight.SemiBold),
                             color = MiuixTheme.colorScheme.onBackground,
                         )
@@ -171,6 +175,7 @@ internal fun PlayerPeersTab(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PeerRow(
     peer: PeerInfo,
@@ -179,76 +184,25 @@ private fun PeerRow(
 ) {
     val accent = MagPlayPalette.accent(isDark)
     val badgeBg = if (isDark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.07f)
-    Row(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Text(
-                    text = peer.clientName,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    style = MiuixTheme.textStyles.body2.copy(fontWeight = FontWeight.Medium),
-                    color = MiuixTheme.colorScheme.onBackground,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                GlassBadge(
-                    text = peer.connKind,
-                    tint = accent,
-                )
-                if (peer.totalPieces > 0 || peer.isSeeder) {
-                    val pct = (peer.completionProgress * 100f).toInt().coerceIn(0, 100)
-                    val completionLabel = if (peer.isSeeder) "做种 100%" else "$pct%"
-                    GlassBadge(
-                        text = completionLabel,
-                        tint = if (peer.isSeeder) MagPlayPalette.success(isDark) else MiuixTheme.colorScheme.onBackground,
-                        backgroundColor = if (peer.isSeeder) {
-                            MagPlayPalette.success(isDark).copy(alpha = 0.16f)
-                        } else {
-                            badgeBg
-                        },
-                    )
-                }
-                if (peer.checkedPieces > 0) {
-                    val pieceLabel = if (totalPieces > 0) {
-                        val pct = ((peer.checkedPieces.toFloat() / totalPieces.toFloat()) * 100f)
-                            .coerceIn(0f, 100f)
-                            .toInt()
-                        "已供 ${peer.checkedPieces}块($pct%)"
-                    } else {
-                        "已供 ${peer.checkedPieces} 块"
-                    }
-                    GlassBadge(
-                        text = pieceLabel,
-                        tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        backgroundColor = badgeBg,
-                    )
-                }
-            }
-            val locationLabel = when {
-                peer.countryCode == "LAN" -> "${IpGeoUtils.countryCodeToFlag("LAN")} 局域网 · ${peer.address}"
-                peer.countryCode.length == 2 -> "${IpGeoUtils.countryCodeToFlag(peer.countryCode)} ${peer.countryCode} · ${peer.address}"
-                else -> peer.address
-            }
             Text(
-                text = "$locationLabel · 累计 ↓${FormatUtils.formatBytes(peer.downloadedBytes)} ↑${FormatUtils.formatBytes(peer.uploadedBytes)}",
+                text = peer.clientName,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                style = MiuixTheme.textStyles.footnote2,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                style = MiuixTheme.textStyles.body2.copy(fontWeight = FontWeight.Medium),
+                color = MiuixTheme.colorScheme.onBackground,
+                modifier = Modifier.weight(1f),
             )
-        }
-        Spacer(modifier = Modifier.width(8.dp))
-        Column(horizontalAlignment = Alignment.End) {
+            Spacer(modifier = Modifier.width(8.dp))
             Text(
                 text = "↓ ${FormatUtils.formatSpeed(peer.downloadSpeedBps)}",
                 style = MiuixTheme.textStyles.footnote2.copy(fontWeight = FontWeight.SemiBold),
@@ -257,12 +211,103 @@ private fun PeerRow(
                 } else {
                     MiuixTheme.colorScheme.onSurfaceVariantSummary
                 },
+                maxLines = 1,
             )
+        }
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            GlassBadge(
+                text = peer.connKind,
+                tint = accent,
+            )
+            if (peer.totalPieces > 0 || peer.isSeeder) {
+                val pct = (peer.completionProgress * 100f).toInt().coerceIn(0, 100)
+                val completionLabel = if (peer.isSeeder) "做种 100%" else "$pct%"
+                GlassBadge(
+                    text = completionLabel,
+                    tint = if (peer.isSeeder) MagPlayPalette.success(isDark) else MiuixTheme.colorScheme.onBackground,
+                    backgroundColor = if (peer.isSeeder) {
+                        MagPlayPalette.success(isDark).copy(alpha = 0.16f)
+                    } else {
+                        badgeBg
+                    },
+                )
+            }
+            if (peer.checkedPieces > 0) {
+                val pieceLabel = if (totalPieces > 0) {
+                    val pct = ((peer.checkedPieces.toFloat() / totalPieces.toFloat()) * 100f)
+                        .coerceIn(0f, 100f)
+                        .toInt()
+                    "已供 ${peer.checkedPieces}块($pct%)"
+                } else {
+                    "已供 ${peer.checkedPieces} 块"
+                }
+                GlassBadge(
+                    text = pieceLabel,
+                    tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    backgroundColor = badgeBg,
+                )
+            }
+            val (statusLabel, statusTint, statusBg) = when {
+                peer.isChoked -> Triple(
+                    "阻塞",
+                    MagPlayPalette.warning(isDark),
+                    MagPlayPalette.warning(isDark).copy(alpha = 0.16f),
+                )
+                peer.inflightRequests > 0 -> Triple(
+                    "请求 ${peer.inflightRequests}",
+                    accent,
+                    accent.copy(alpha = 0.14f),
+                )
+                peer.downloadSpeedBps > 0L -> Triple(
+                    "下载中",
+                    MagPlayPalette.success(isDark),
+                    MagPlayPalette.success(isDark).copy(alpha = 0.16f),
+                )
+                else -> Triple(
+                    "空闲",
+                    MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    badgeBg,
+                )
+            }
+            GlassBadge(
+                text = statusLabel,
+                tint = statusTint,
+                backgroundColor = statusBg,
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            val locationLabel = when {
+                peer.countryCode == "LAN" -> "${IpGeoUtils.countryCodeToFlag("LAN")} 局域网 · ${peer.address}"
+                peer.countryCode.length == 2 -> "${IpGeoUtils.countryCodeToFlag(peer.countryCode)} ${peer.countryCode} · ${peer.address}"
+                else -> peer.address
+            }
+            Text(
+                text = locationLabel,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = MiuixTheme.textStyles.footnote2,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                modifier = Modifier.weight(1f),
+            )
+            Spacer(modifier = Modifier.width(8.dp))
             Text(
                 text = "↑ ${FormatUtils.formatSpeed(peer.uploadSpeedBps)}",
                 style = MiuixTheme.textStyles.footnote2,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                maxLines = 1,
             )
         }
+        Text(
+            text = "累计 ↓ ${FormatUtils.formatBytes(peer.downloadedBytes)} · ↑ ${FormatUtils.formatBytes(peer.uploadedBytes)}",
+            maxLines = 1,
+            style = MiuixTheme.textStyles.footnote2,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+        )
     }
 }

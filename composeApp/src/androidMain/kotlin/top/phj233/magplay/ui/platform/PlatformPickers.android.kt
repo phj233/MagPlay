@@ -17,7 +17,7 @@ actual fun rememberFolderPicker(onFolderSelected: (String) -> Unit): () -> Unit 
         contract = ActivityResultContracts.OpenDocumentTree(),
     ) { uri: Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult
-        // 尽量持久化目录授权；librqbit 直接走 POSIX 路径时仍需所有文件访问权限
+        // 尽量持久化目录授权；libtorrent 直接走 POSIX 路径时仍需所有文件访问权限
         try {
             val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
             context.contentResolver.takePersistableUriPermission(uri, flags)

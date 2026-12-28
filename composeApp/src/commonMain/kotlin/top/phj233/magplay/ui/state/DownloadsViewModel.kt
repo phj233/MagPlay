@@ -113,7 +113,7 @@ class DownloadsViewModel(
                 onFailure = { err -> err.message ?: "移除任务失败" },
             )
         }
-        // 删除前先抓取任务目录与文件清单，避免 librqbit 静默忽略删文件错误或迁移后路径失配
+        // 删除前先抓取任务目录与文件清单，避免 libtorrent 静默忽略删文件错误或迁移后路径失配
         val snapshot = engine.getTask(idOrHash).getOrNull() ?: knownTask
         val engineRes = engine.deleteTask(idOrHash, deleteFiles = true)
         if (snapshot == null) {

@@ -78,11 +78,12 @@ actual fun VideoPlayerSurface(
     }
 
     val player = remember(streamUrl) {
-        // 边下边播本地回环连接极快，缩短连接超时并保留 30s 读取等待以容忍缺失分片；
+        // 边下边播本地回环连接极快，缩短连接超时并放宽读取等待至 120s，
+        // 避免大分片（4~8 MiB）在低速推进时被 30s 超时误杀并重建 MediaItem；
         // 同时降低起播/恢复缓冲门槛、保留 10s 回退缓冲并对齐最近关键帧以加速跳转
         val httpFactory = DefaultHttpDataSource.Factory()
             .setConnectTimeoutMs(5_000)
-            .setReadTimeoutMs(30_000)
+            .setReadTimeoutMs(120_000)
             .setAllowCrossProtocolRedirects(true)
         val loadControl = DefaultLoadControl.Builder()
             .setBufferDurationsMs(15_000, 60_000, 1_000, 1_500)
@@ -287,7 +288,7 @@ actual fun VideoPlayerSurface(
                 } else if (retryCount < MAX_RETRY_ATTEMPTS) {
                     retryCount++
                     pendingRetry++
-                    lastError = "等待视频关键数据中，自动重试 $retryCount/$MAX_RETRY_ATTEMPTS…"
+                    lastError = "正在等待首尾分片/关键数据，自动重试 $retryCount/$MAX_RETRY_ATTEMPTS…"
                 } else {
                     lastError = error.localizedMessage?.takeIf { it.isNotBlank() } ?: "播放失败（${error.errorCodeName}）"
                 }

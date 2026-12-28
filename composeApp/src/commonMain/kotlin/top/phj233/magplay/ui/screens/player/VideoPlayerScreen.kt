@@ -29,6 +29,8 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import top.phj233.magplay.model.PlayerConfig
 import top.phj233.magplay.model.TorrentFileInfo
 import top.phj233.magplay.model.TrackerEntry
@@ -73,6 +75,7 @@ fun VideoPlayerScreen(
     onAddTrackers: (String) -> Unit,
     onToggleTracker: (String) -> Unit,
     onRemoveTracker: (String) -> Unit,
+    onReportPlayerState: suspend (String) -> Unit = {},
     onNotify: (String) -> Unit,
 ) {
     val haptic = LocalHapticFeedback.current
@@ -134,17 +137,48 @@ fun VideoPlayerScreen(
     }
     val enabledTrackerCount = trackers.count { it.enabled }
     val livePeerCount = stream.task?.connectedPeers ?: stream.peers.size
-    val tabs = remember(hasSiblings, enabledTrackerCount, livePeerCount) {
+    val tabs = remember(hasSiblings) {
         if (hasSiblings) {
-            listOf("信息", "节点 ($livePeerCount)", "Tracker ($enabledTrackerCount)", "选集")
+            listOf("信息", "节点", "Tracker", "选集")
         } else {
-            listOf("信息", "节点 ($livePeerCount)", "Tracker ($enabledTrackerCount)")
+            listOf("信息", "节点", "Tracker")
+        }
+    }
+    val tabBadges = remember(hasSiblings, enabledTrackerCount, livePeerCount) {
+        val peerBadge = livePeerCount.takeIf { it > 0 }
+        val trackerBadge = enabledTrackerCount.takeIf { it > 0 }
+        if (hasSiblings) {
+            listOf(null, peerBadge, trackerBadge, null)
+        } else {
+            listOf(null, peerBadge, trackerBadge)
         }
     }
 
     LaunchedEffect(stream.infoHash) {
         while (isActive) {
             onRefreshStats()
+            delay(1.seconds)
+        }
+    }
+
+    LaunchedEffect(stream.infoHash, stream.fileIndex) {
+        while (isActive) {
+            val snap = latestSnapshot
+            val payload = buildJsonObject {
+                put("info_hash", stream.infoHash)
+                put("file_index", stream.fileIndex)
+                put("title", stream.title)
+                put("is_playing", snap.isPlaying)
+                put("is_buffering", snap.isBuffering)
+                put("position_ms", snap.positionMs)
+                put("duration_ms", snap.durationMs)
+                put("buffered_position_ms", snap.bufferedPositionMs)
+                put("playback_speed", snap.playbackSpeed)
+                put("video_width", snap.videoWidth)
+                put("video_height", snap.videoHeight)
+                put("error_message", snap.errorMessage)
+            }.toString()
+            onReportPlayerState(payload)
             delay(1.seconds)
         }
     }
@@ -257,6 +291,7 @@ fun VideoPlayerScreen(
                 onSelect = { idx -> selectedTab = idx },
                 isDark = isDark,
                 backdrop = backdrop,
+                badges = tabBadges,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp),
@@ -274,6 +309,8 @@ fun VideoPlayerScreen(
                         writeClipboard(stream.streamUrl)
                         onNotify("已复制本地流媒体地址")
                     },
+                    positionMs = snapshot.positionMs,
+                    durationMs = snapshot.durationMs,
                 )
 
                 1 -> PlayerPeersTab(

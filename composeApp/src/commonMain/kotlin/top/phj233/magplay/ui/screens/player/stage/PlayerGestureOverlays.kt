@@ -120,6 +120,7 @@ internal fun PlayerBufferingOverlay(
     downSpeedText: String,
     compact: Boolean,
     modifier: Modifier = Modifier,
+    label: String = "缓冲中 · ↓ $downSpeedText",
 ) {
     val shape = RoundedCornerShape(16.dp)
     Row(
@@ -136,7 +137,7 @@ internal fun PlayerBufferingOverlay(
     ) {
         InfiniteProgressIndicator(size = if (compact) 18.dp else 22.dp)
         Text(
-            text = "缓冲中 · ↓ $downSpeedText",
+            text = label,
             style = MiuixTheme.textStyles.footnote2.copy(fontWeight = FontWeight.Medium),
             color = Color.White.copy(alpha = 0.94f),
             maxLines = 1,

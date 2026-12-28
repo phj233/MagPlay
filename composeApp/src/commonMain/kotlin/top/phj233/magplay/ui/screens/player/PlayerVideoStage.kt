@@ -52,6 +52,7 @@ import top.phj233.magplay.ui.screens.player.stage.PlayerFullscreenControls
 import top.phj233.magplay.ui.screens.player.stage.PlayerSheetType
 import top.phj233.magplay.ui.screens.player.stage.SeekPreviewBubble
 import top.phj233.magplay.ui.state.ActiveStreamState
+import top.phj233.magplay.util.FormatUtils
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -318,11 +319,23 @@ internal fun PlayerVideoStage(
                 },
         )
 
-        // 中央缓冲提示：小窗中已与居中播放/暂停键互斥，无需额外偏移
+        // 中央缓冲提示：尚无完整校验分片时展示已拉取字节数，避免大分片等待首尾索引期间长期显示 0%
         if (stream.isReady && snapshot.isBuffering && snapshot.errorMessage.isNullOrBlank() && dragKind == DragGestureKind.NONE && seekHint == null) {
+            val task = stream.task
+            val bufferingLabel = if (task != null && task.checkedPieces == 0 && task.fetchedBytes > 0L) {
+                val fetched = FormatUtils.formatBytes(task.fetchedBytes)
+                if (isFullscreen) {
+                    "拉取首尾分片 · $fetched · ↓ $downSpeedText"
+                } else {
+                    "首尾分片 $fetched · ↓ $downSpeedText"
+                }
+            } else {
+                "缓冲中 · ↓ $downSpeedText"
+            }
             PlayerBufferingOverlay(
                 downSpeedText = downSpeedText,
                 compact = !isFullscreen,
+                label = bufferingLabel,
                 modifier = Modifier.align(Alignment.Center),
             )
         }

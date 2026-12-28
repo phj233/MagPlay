@@ -36,6 +36,8 @@ internal fun PlayerInfoTab(
     contentPadding: PaddingValues,
     onReannounce: () -> Unit,
     onCopyUrl: () -> Unit,
+    positionMs: Long = 0L,
+    durationMs: Long = 0L,
 ) {
     val accent = MagPlayPalette.accent(isDark)
     val task = stream.task
@@ -149,6 +151,30 @@ internal fun PlayerInfoTab(
                             value = "排队 ${task.queuedPeers} · 已发现 ${task.totalPeers} · 断开 ${task.deadPeers}",
                             valueColor = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         )
+                        if (pieceMap != null && pieceMap.totalPieces > 0) {
+                            val currentPiece = if (durationMs > 0L && positionMs > 0L) {
+                                ((positionMs.toDouble() / durationMs.toDouble()) * pieceMap.totalPieces)
+                                    .toInt()
+                                    .coerceIn(0, pieceMap.totalPieces - 1)
+                            } else {
+                                0
+                            }
+                            val contiguous = pieceMap.contiguousPiecesFrom(currentPiece)
+                            val approxBytes = if (task.totalBytes > 0L) {
+                                (task.totalBytes.toDouble() * contiguous / pieceMap.totalPieces).toLong()
+                            } else {
+                                0L
+                            }
+                            GlassKeyValueRow(
+                                label = "连续可播缓冲",
+                                value = if (approxBytes > 0L) {
+                                    "$contiguous 块（约 ${FormatUtils.formatBytes(approxBytes)}）"
+                                } else {
+                                    "$contiguous 块"
+                                },
+                                valueColor = if (contiguous > 0) MagPlayPalette.success(isDark) else MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            )
+                        }
                         if (task.fetchedBytes > 0L) {
                             GlassKeyValueRow(
                                 label = "本次会话已拉取",
