@@ -432,8 +432,8 @@ std::pair<bool, std::string> TorrentEngine::start(
         pack.set_str(lt::settings_pack::dht_bootstrap_nodes,
                      "dht.transmissionbt.com:6881,dht.libtorrent.org:25401,router.bittorrent.com:6881,router.utorrent.com:6881,dht.aelitis.com:6881,router.silotis.us:6881");
 
-        pack.set_str(lt::settings_pack::user_agent, cfg.client_name.empty() ? "MagPlay/0.5.0" : cfg.client_name);
-        pack.set_str(lt::settings_pack::peer_fingerprint, cfg.peer_id_prefix.size() == 8 ? cfg.peer_id_prefix : "-MP0500-");
+        pack.set_str(lt::settings_pack::user_agent, cfg.client_name.empty() ? "MagPlay/0.6.0" : cfg.client_name);
+        pack.set_str(lt::settings_pack::peer_fingerprint, cfg.peer_id_prefix.size() == 8 ? cfg.peer_id_prefix : "-MP0600-");
 
         session_ = std::make_shared<lt::session>(std::move(sparams));
         last_resume_save_ = std::chrono::steady_clock::now();

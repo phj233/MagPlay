@@ -26,8 +26,8 @@ android {
         applicationId = "top.phj233.magplay"
         minSdk = 33
         targetSdk = 37
-        versionCode = 7
-        versionName = "0.5.0"
+        versionCode = 8
+        versionName = "0.6.0"
     }
 
     // 支持通过 -Pmagplay.abis=arm64-v8a 在本地调试时只打包单个 ABI 以加速构建

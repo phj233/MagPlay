@@ -100,13 +100,13 @@ fun AboutEngineScreen(
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
-                        text = "MagPlay v0.4.0",
+                        text = "MagPlay v0.6.0",
                         style = MiuixTheme.textStyles.title2.copy(fontWeight = FontWeight.Bold),
                         color = MiuixTheme.colorScheme.onBackground,
                     )
                     Text(
                         text = "跨平台磁力解析与边下边播客户端（Android / Desktop / iOS）",
-                        style = MiuixTheme.textStyles.footnote1,
+                        style = MiuixTheme.textStyles.body2,
                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     )
                 }
@@ -194,7 +194,7 @@ fun AboutEngineScreen(
             ) {
                 Text(
                     text = downloadDirectory,
-                    style = MiuixTheme.textStyles.footnote1,
+                    style = MiuixTheme.textStyles.body2,
                     color = MiuixTheme.colorScheme.onBackground,
                 )
             }

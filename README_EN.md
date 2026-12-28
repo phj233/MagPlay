@@ -4,7 +4,7 @@
 
 A cross-platform magnet link parser & streaming player built with **Kotlin Multiplatform + Compose Multiplatform + Miuix Glass + C++ `libtorrent`**, targeting **Android / Desktop (Windows / Linux / macOS) / iOS**.
 
-[![Version](https://img.shields.io/badge/version-v0.5.0-0A6CFF)](https://github.com/phj233/MagPlay/releases/latest)
+[![Version](https://img.shields.io/badge/version-v0.6.0-0A6CFF)](https://github.com/phj233/MagPlay/releases/latest)
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.5.0-7F52FF)](https://kotlinlang.org/)
 [![Compose](https://img.shields.io/badge/Compose%20Multiplatform-1.13.0-4285F4)](https://www.jetbrains.com/compose-multiplatform/)
 [![Miuix](https://img.shields.io/badge/Miuix%20Glass-0.9.5--rc06-22A06B)](https://github.com/compose-miuix-ui/miuix)

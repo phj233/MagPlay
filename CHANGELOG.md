@@ -2,6 +2,24 @@
 
 本项目的所有重要变更均记录在此文件中，版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [v0.6.0] - 2026-12-28
+
+### ⚡ 性能与播放优化
+- **元信息预热提前至元数据就绪阶段**：在 `add_torrent()`（非 `list_only`）与 `update_only_files()` 后立即调用 `prewarm_file_metadata()` 开启 `sequential_download` 并置顶预热首尾分片，消除播放器首帧 GET 之前的随机 rarest-first 抢占窗口。
+- **重排 `deadline` 抢占顺序**：严格按播放紧急度编排 time-critical 分片——当前播放 `cur_p / cur_p+1`（`0 / 80ms`）→ 未完头部元信息（`120ms+`）→ 未完尾部元信息从最末尾倒序最多 3 片（`200ms+`）→ 后续滑窗 `cur_p+2..`（`320 / 450ms` + 优先级 6），解决尾部 `24 MiB` 反抢头部与 `cur_p+1` 的问题。
+- **修复超长 `Range` 跨分片直读与并发 Seek 竞争**：`http_server.cpp` 的 `content_provider` 改为按单分片边界切分回传，跨片重新 `wait_for_piece()` 并推进滑窗，严格检查 `sink.write` 返回值与 `sink.is_writable()`；新增 `stream_generations_` 流代际校验并在 `clear_piece_deadlines()` 后立即恢复首尾元信息 `top_priority`（防止 `libtorrent` `clear_time_critical()` 降级为 `low_priority`）。
+- **隔离拖动缩略图预览请求**：`SeekThumbnailProvider` 为预览抓帧请求附加 `?purpose=preview`，服务端仅短超时（`300ms`）读取且不修改 `last_stream_piece_`、不清空主播放 `deadline`、不触发 `cancel_non_critical()`。
+
+### 🐛 问题修复与 UI/UX 优化
+- **播放页节点行卡片紧凑化为 3 行**：第 1 行展示客户端名称与实时上下行速率，第 2 行以 `FlowRow` 展示协议/完成率/贡献/状态徽标，第 3 行展示地区/IP 与累计流量，提升小屏单屏信息密度。
+- **统一设置页与公共组件字号规范**：对齐 Miuix `0.9.5-rc06` `BasicComponent` 与 `SmallTitle` 标准——`GlassSectionHeader` 统一为 `subtitle`（14sp），自定义行/滑块/输入框标题统一为 `headline1`（17sp `Medium`），说明/提示/数值/键值对统一为 `body2`（14sp）。
+- **UTF-8 文件路径与版本号清理**：流媒体读取改用 `std::filesystem::u8path` 兼容非 ASCII 路径；修正 `AboutEngineScreen` 残留的 `v0.4.0` 版本号。
+
+### 🔧 构建与版本
+- 统一版本为 `0.6.0`（Android `versionCode = 8`，iOS `CURRENT_PROJECT_VERSION = 8`；macOS `packageVersion` 按 jpackage 要求保持 `1.0.0`）；同步更新客户端默认标识 `MagPlay/0.6.0`（`-MP0600-`）与 MCP 服务版本号。
+
+[v0.6.0]: https://github.com/phj233/MagPlay/compare/v0.5.0...v0.6.0
+
 ## [v0.5.0] - 2026-12-28
 
 ### ✨ 新特性
