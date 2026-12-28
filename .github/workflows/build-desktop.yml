@@ -35,13 +35,15 @@ jobs:
         if: runner.os == 'macOS'
         run: brew install cmake ninja boost openssl@3
 
-      - name: 缓存 Windows OpenSSL-Win64
+      - name: 缓存 Windows OpenSSL
         id: win-openssl-cache
         if: runner.os == 'Windows'
         uses: actions/cache@v6
         with:
-          path: C:\Program Files\OpenSSL-Win64
-          key: windows-openssl-choco-v1
+          path: |
+            C:\Program Files\OpenSSL
+            C:\Program Files\OpenSSL-Win64
+          key: windows-openssl-choco-v2
 
       - name: 安装 Windows 平台依赖（OpenSSL）
         if: runner.os == 'Windows' && steps.win-openssl-cache.outputs.cache-hit != 'true'
@@ -81,8 +83,11 @@ jobs:
           if [ "$RUNNER_OS" = "macOS" ]; then
             EXTRA_ARGS+=("-DOPENSSL_ROOT_DIR=$(brew --prefix openssl@3)")
           elif [ "$RUNNER_OS" = "Windows" ]; then
-            # 使用动态链接 OpenSSL 匹配 MSVC 默认 /MD 运行库，避免静态 /MT 引发 LNK2038
-            EXTRA_ARGS+=("-DOPENSSL_ROOT_DIR=/c/Program Files/OpenSSL-Win64" "-DOPENSSL_USE_STATIC_LIBS=OFF")
+            # 新版 choco openssl 4.x 部署在 C:\Program Files\OpenSSL（兼容旧 OpenSSL-Win64），
+            # 动态链接匹配 MSVC 默认 /MD 运行库
+            OSSL_DIR="/c/Program Files/OpenSSL"
+            [ -d "$OSSL_DIR/include" ] || OSSL_DIR="/c/Program Files/OpenSSL-Win64"
+            EXTRA_ARGS+=("-DOPENSSL_ROOT_DIR=$OSSL_DIR" "-DOPENSSL_USE_STATIC_LIBS=OFF")
           fi
           for dep in httplib nlohmann_json boost_headers libtorrent; do
             SRC="$PWD/build/desktop/_deps/${dep}-src"
@@ -98,7 +103,8 @@ jobs:
             -DCMAKE_BUILD_TYPE=Release \
             -DMAGPLAY_BUILD_SHARED=ON \
             -DMAGPLAY_BUILD_STATIC=OFF \
-            "${EXTRA_ARGS[@]}"
+            "${EXTRA_ARGS[@]}" | tee /tmp/cmake-desktop.log
+          grep -q "已检测到 OpenSSL" /tmp/cmake-desktop.log || { echo "OpenSSL 未被 CMake 检测到 ($RUNNER_OS)"; exit 1; }
           cmake --build build/desktop --config Release -j
 
       - name: 拷入桌面端资源目录以便打包进安装包
@@ -112,11 +118,14 @@ jobs:
               cp -f "$f" composeApp/src/desktopMain/resources/
             fi
           done
-          if [ "$RUNNER_OS" = "Windows" ] && [ -d "/c/Program Files/OpenSSL-Win64/bin" ]; then
-            for dll in /c/Program\ Files/OpenSSL-Win64/bin/libcrypto-*.dll \
-                       /c/Program\ Files/OpenSSL-Win64/bin/libssl-*.dll; do
-              [ -f "$dll" ] && cp -f "$dll" composeApp/src/desktopMain/resources/ || true
-            done
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            OSSL_BIN="/c/Program Files/OpenSSL/bin"
+            [ -d "$OSSL_BIN" ] || OSSL_BIN="/c/Program Files/OpenSSL-Win64/bin"
+            if [ -d "$OSSL_BIN" ]; then
+              for dll in "$OSSL_BIN"/libcrypto-*.dll "$OSSL_BIN"/libssl-*.dll; do
+                [ -f "$dll" ] && cp -f "$dll" composeApp/src/desktopMain/resources/ || true
+              done
+            fi
           fi
           ls -lh composeApp/src/desktopMain/resources/
 
