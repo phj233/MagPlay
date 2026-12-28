@@ -10,12 +10,12 @@
     <!-- 边下边播与下载期间保持 CPU/网络唤醒 -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- Android 13+ 下 READ/WRITE_EXTERNAL_STORAGE 对任意目录已失效；
-         内嵌 librqbit 需以 POSIX 路径直接读写用户自选的公共目录，因此声明所有文件访问权限 -->
+         内嵌 libtorrent 需以 POSIX 路径直接读写用户自选的公共目录，因此声明所有文件访问权限 -->
     <uses-permission
         android:name="android.permission.MANAGE_EXTERNAL_STORAGE"
         tools:ignore="ScopedStorage" />
 
-    <!-- 允许访问内嵌 librqbit 的本地 HTTP Range 流地址 (127.0.0.1) -->
+    <!-- 允许访问内嵌 libtorrent 的本地 HTTP Range 流地址 (127.0.0.1) -->
     <application
         android:name=".MagPlayApplication"
         android:allowBackup="true"

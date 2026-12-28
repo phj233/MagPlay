@@ -1,0 +1,4 @@
+headers = magplay_libtorrent.h
+headerFilter = magplay_libtorrent.h
+package = top.phj233.magplay.native.libtorrent
+staticLibraries = libmagplay_libtorrent.a

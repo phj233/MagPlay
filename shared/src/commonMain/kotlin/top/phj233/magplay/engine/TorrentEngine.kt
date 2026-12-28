@@ -60,5 +60,10 @@ interface TorrentEngine {
      */
     suspend fun reannounce(infoHash: String, trackers: List<String>): Result<ReannounceReport>
 
+    /**
+     * 上报播放器 UI 实时状态给内置 MCP 调试服务（`/debug/player_state`），默认空实现。
+     */
+    suspend fun reportPlayerState(stateJson: String) {}
+
     fun streamUrlFor(idOrHash: String, fileIndex: Int): String
 }

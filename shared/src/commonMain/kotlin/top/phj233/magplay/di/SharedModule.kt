@@ -9,7 +9,7 @@ import top.phj233.magplay.data.IpGeoRepository
 import top.phj233.magplay.data.PlaybackProgressRepository
 import top.phj233.magplay.data.SettingsRepository
 import top.phj233.magplay.data.TrackerRepository
-import top.phj233.magplay.engine.RqbitHttpEngine
+import top.phj233.magplay.engine.LibtorrentHttpEngine
 import top.phj233.magplay.engine.TorrentEngine
 
 val sharedModule = module {
@@ -34,5 +34,5 @@ val sharedModule = module {
     single { PlaybackProgressRepository(get()) }
     single { TrackerRepository(get(), get()) }
     single { SettingsRepository(get()) }
-    single<TorrentEngine> { RqbitHttpEngine(get(), get()) }
+    single<TorrentEngine> { LibtorrentHttpEngine(get(), get()) }
 }

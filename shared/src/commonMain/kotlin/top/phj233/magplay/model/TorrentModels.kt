@@ -82,6 +82,10 @@ data class PeerInfo(
     val havePieces: Int = 0,
     /** 种子总分片数 */
     val totalPieces: Int = 0,
+    /** 对端当前是否阻塞了我们的下载请求（Choke） */
+    val isChoked: Boolean = false,
+    /** 当前已向该节点派发的在飞分块请求数 */
+    val inflightRequests: Int = 0,
 ) {
     /** 对端对当前种子的真实完成率（0..1） */
     val completionProgress: Float
@@ -110,6 +114,20 @@ data class PieceMap(
         return (bitfield[byteIndex].toInt() and mask) != 0
     }
 
+    /**
+     * 计算从 [startPiece] 起始向后连续已校验完成的块数（用于展示真实连续可播缓冲长度）。
+     */
+    fun contiguousPiecesFrom(startPiece: Int): Int {
+        if (totalPieces <= 0) return 0
+        var count = 0
+        var idx = startPiece.coerceIn(0, totalPieces)
+        while (idx < totalPieces && hasPiece(idx)) {
+            count++
+            idx++
+        }
+        return count
+    }
+
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (other !is PieceMap) return false
@@ -125,6 +143,22 @@ data class PieceMap(
         return result
     }
 }
+
+/**
+ * 轻量网络与 NAT 可达性自检结果（按需触发、无任何遥测上报）。
+ */
+@Serializable
+data class NetworkDiagReport(
+    val hasGlobalIpv6: Boolean = false,
+    val localIpv6: String = "",
+    val localIpv4: String = "",
+    val isPrivateIpv4: Boolean = false,
+    val stunOk: Boolean = false,
+    val stunServer: String = "",
+    val externalAddr: String = "",
+    val rttMs: Long = 0L,
+    val natSummary: String = "",
+)
 
 @Serializable
 data class ReannounceReport(

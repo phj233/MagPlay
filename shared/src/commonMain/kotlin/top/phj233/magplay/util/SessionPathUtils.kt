@@ -40,7 +40,7 @@ object SessionPathUtils {
     }
 
     /**
-     * 重写 librqbit `session.json` 中各任务的 `output_folder` 前缀，保留多文件子目录结构。
+     * 重写 libtorrent `session.json` 中各任务的 `output_folder` 前缀，保留多文件子目录结构。
      * 仅在至少有一条记录被修改时返回新 JSON，否则返回 null。
      */
     fun rewriteSessionJsonOutputFolders(

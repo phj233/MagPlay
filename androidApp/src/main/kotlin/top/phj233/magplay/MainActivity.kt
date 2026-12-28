@@ -1,16 +1,55 @@
 package top.phj233.magplay
 
 import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import java.util.concurrent.Executors
+import top.phj233.magplay.engine.TorrentBridge
 import top.phj233.magplay.ui.platform.DeepLinkBridge
 
 class MainActivity : ComponentActivity() {
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val networkExecutor = Executors.newSingleThreadExecutor()
+    private var connectivityManager: ConnectivityManager? = null
+    private var lastNetworkKey: String? = null
+    private val syncRunnable = Runnable {
+        networkExecutor.execute {
+            try {
+                TorrentBridge.notifyNetworkChanged()
+            } catch (_: Exception) {
+                // 网络切换重同步失败不应影响主界面
+            }
+        }
+    }
+    private val networkCallback = object : ConnectivityManager.NetworkCallback() {
+        override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) {
+            val transport = when {
+                networkCapabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "wifi"
+                networkCapabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "cell"
+                networkCapabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "eth"
+                else -> "other"
+            }
+            val key = "${network.networkHandle}:$transport"
+            if (lastNetworkKey != null && lastNetworkKey != key) {
+                // 防抖 1.5s，避免弱网切换抖动反复触发重新汇报
+                mainHandler.removeCallbacks(syncRunnable)
+                mainHandler.postDelayed(syncRunnable, 1_500L)
+            }
+            lastNetworkKey = key
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         handleIncomingIntent(intent)
+        registerNetworkSync()
         enableEdgeToEdge()
         setContent {
             MagPlayApp()
@@ -21,6 +60,30 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         handleIncomingIntent(intent)
+    }
+
+    override fun onDestroy() {
+        mainHandler.removeCallbacks(syncRunnable)
+        connectivityManager?.let { cm ->
+            try {
+                cm.unregisterNetworkCallback(networkCallback)
+            } catch (_: IllegalArgumentException) {
+                // 回调未注册或已注销时忽略
+            }
+        }
+        connectivityManager = null
+        networkExecutor.shutdownNow()
+        super.onDestroy()
+    }
+
+    private fun registerNetworkSync() {
+        val cm = getSystemService(ConnectivityManager::class.java) ?: return
+        try {
+            cm.registerDefaultNetworkCallback(networkCallback)
+            connectivityManager = cm
+        } catch (_: SecurityException) {
+            // 极端系统限制下忽略回调注册失败
+        }
     }
 
     private fun handleIncomingIntent(intent: Intent?) {

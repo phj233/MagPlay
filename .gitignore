@@ -14,7 +14,6 @@ sign.properties
 signing.properties
 *.keystore
 *.jks
-# Rust 原生构建产物
-native/magplay-torrent/target/
-native/magplay-torrent/build/
+# C++ 原生构建产物
+native/magplay-libtorrent/build/
 androidApp/src/main/jniLibs/
