@@ -301,7 +301,7 @@ fun GlassAppearanceScreen(
                     )
 
                     Spacer(modifier = Modifier.height(8.dp))
-                    Text("边缘高光描边", style = MiuixTheme.textStyles.body2.copy(fontWeight = FontWeight.Medium))
+                    Text("边缘高光描边", style = MiuixTheme.textStyles.headline1.copy(fontWeight = FontWeight.Medium))
                     GlassSegmentedTabRow(
                         tabs = GlassConfigPresets.strokeNames,
                         selectedIndex = glassConfig.strokeIndex,

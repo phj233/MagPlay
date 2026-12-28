@@ -69,7 +69,7 @@ fun GlassKeyValueRow(
     ) {
         Text(
             text = label,
-            style = MiuixTheme.textStyles.footnote1,
+            style = MiuixTheme.textStyles.body2,
             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
         )
         Spacer(modifier = Modifier.width(12.dp))

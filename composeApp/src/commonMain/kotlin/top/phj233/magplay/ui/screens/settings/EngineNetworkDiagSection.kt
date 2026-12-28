@@ -87,7 +87,7 @@ internal fun EngineNetworkDiagSection(
                 if (current == null) {
                     Text(
                         text = errorText ?: "检测本机公网 IPv6、内网/CGNAT 状态与 STUN 外网映射地址，帮助判断冷门种子连不上是否源于网络环境。",
-                        style = MiuixTheme.textStyles.footnote2,
+                        style = MiuixTheme.textStyles.body2,
                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     )
                 } else {

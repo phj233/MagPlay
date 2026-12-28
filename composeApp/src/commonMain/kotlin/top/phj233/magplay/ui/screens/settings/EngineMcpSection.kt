@@ -67,13 +67,13 @@ internal fun EngineMcpSection(
                 ) {
                     Text(
                         text = mcpUrl ?: "引擎未启动（解析或播放后自动分配端口）",
-                        style = MiuixTheme.textStyles.footnote1,
+                        style = MiuixTheme.textStyles.body2,
                         color = MiuixTheme.colorScheme.onBackground,
                         modifier = Modifier.fillMaxWidth(),
                     )
                     Text(
                         text = adbCmd ?: "仅监听 127.0.0.1 并拦截浏览器跨域 Origin",
-                        style = MiuixTheme.textStyles.footnote2,
+                        style = MiuixTheme.textStyles.body2,
                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     )
                 }

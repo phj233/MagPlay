@@ -111,12 +111,12 @@ fun TrackerManagerScreen(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "已启用 $enabledCount / ${trackers.size}",
-                        style = MiuixTheme.textStyles.headline2.copy(fontWeight = FontWeight.SemiBold),
+                        style = MiuixTheme.textStyles.headline1.copy(fontWeight = FontWeight.Medium),
                         color = MiuixTheme.colorScheme.onBackground,
                     )
                     Text(
                         text = summarySubtitle,
-                        style = MiuixTheme.textStyles.footnote2,
+                        style = MiuixTheme.textStyles.body2,
                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     )
                 }

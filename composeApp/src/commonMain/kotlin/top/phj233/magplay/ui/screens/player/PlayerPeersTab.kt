@@ -7,11 +7,9 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -187,12 +185,14 @@ private fun PeerRow(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
+        // 第 1 行：客户端名称 + 实时上下行速率
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Text(
                 text = peer.clientName,
@@ -202,9 +202,8 @@ private fun PeerRow(
                 color = MiuixTheme.colorScheme.onBackground,
                 modifier = Modifier.weight(1f),
             )
-            Spacer(modifier = Modifier.width(8.dp))
             Text(
-                text = "↓ ${FormatUtils.formatSpeed(peer.downloadSpeedBps)}",
+                text = "↓${FormatUtils.formatSpeed(peer.downloadSpeedBps)}",
                 style = MiuixTheme.textStyles.footnote2.copy(fontWeight = FontWeight.SemiBold),
                 color = if (peer.downloadSpeedBps > 0L) {
                     MagPlayPalette.success(isDark)
@@ -213,10 +212,17 @@ private fun PeerRow(
                 },
                 maxLines = 1,
             )
+            Text(
+                text = "↑${FormatUtils.formatSpeed(peer.uploadSpeedBps)}",
+                style = MiuixTheme.textStyles.footnote2,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                maxLines = 1,
+            )
         }
+        // 第 2 行：协议 / 完成率 / 贡献 / 状态徽标
         FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
             GlassBadge(
                 text = peer.connKind,
@@ -240,9 +246,9 @@ private fun PeerRow(
                     val pct = ((peer.checkedPieces.toFloat() / totalPieces.toFloat()) * 100f)
                         .coerceIn(0f, 100f)
                         .toInt()
-                    "已供 ${peer.checkedPieces}块($pct%)"
+                    "供${peer.checkedPieces}块($pct%)"
                 } else {
-                    "已供 ${peer.checkedPieces} 块"
+                    "供${peer.checkedPieces}块"
                 }
                 GlassBadge(
                     text = pieceLabel,
@@ -278,12 +284,14 @@ private fun PeerRow(
                 backgroundColor = statusBg,
             )
         }
+        // 第 3 行：地区/IP 地址 + 累计流量
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             val locationLabel = when {
-                peer.countryCode == "LAN" -> "${IpGeoUtils.countryCodeToFlag("LAN")} 局域网 · ${peer.address}"
+                peer.countryCode == "LAN" -> "${IpGeoUtils.countryCodeToFlag("LAN")} LAN · ${peer.address}"
                 peer.countryCode.length == 2 -> "${IpGeoUtils.countryCodeToFlag(peer.countryCode)} ${peer.countryCode} · ${peer.address}"
                 else -> peer.address
             }
@@ -295,19 +303,12 @@ private fun PeerRow(
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 modifier = Modifier.weight(1f),
             )
-            Spacer(modifier = Modifier.width(8.dp))
             Text(
-                text = "↑ ${FormatUtils.formatSpeed(peer.uploadSpeedBps)}",
+                text = "累 ↓${FormatUtils.formatBytes(peer.downloadedBytes)} ↑${FormatUtils.formatBytes(peer.uploadedBytes)}",
+                maxLines = 1,
                 style = MiuixTheme.textStyles.footnote2,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                maxLines = 1,
             )
         }
-        Text(
-            text = "累计 ↓ ${FormatUtils.formatBytes(peer.downloadedBytes)} · ↑ ${FormatUtils.formatBytes(peer.uploadedBytes)}",
-            maxLines = 1,
-            style = MiuixTheme.textStyles.footnote2,
-            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-        )
     }
 }

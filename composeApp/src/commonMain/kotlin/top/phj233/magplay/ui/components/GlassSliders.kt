@@ -48,20 +48,20 @@ fun GlassIntSliderRow(
         ) {
             Text(
                 text = title,
-                style = MiuixTheme.textStyles.body2.copy(fontWeight = FontWeight.Medium),
+                style = MiuixTheme.textStyles.headline1.copy(fontWeight = FontWeight.Medium),
                 color = MiuixTheme.colorScheme.onBackground,
                 modifier = Modifier.weight(1f),
             )
             Text(
                 text = valueText,
-                style = MiuixTheme.textStyles.footnote1.copy(fontWeight = FontWeight.SemiBold),
+                style = MiuixTheme.textStyles.body2.copy(fontWeight = FontWeight.Medium),
                 color = accent,
             )
         }
         if (!summary.isNullOrBlank()) {
             Text(
                 text = summary,
-                style = MiuixTheme.textStyles.footnote2,
+                style = MiuixTheme.textStyles.body2,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             )
         }
@@ -110,13 +110,13 @@ fun GlassFloatSliderRow(
                 leading?.invoke()
                 Text(
                     text = title,
-                    style = MiuixTheme.textStyles.body2.copy(fontWeight = FontWeight.Medium),
+                    style = MiuixTheme.textStyles.headline1.copy(fontWeight = FontWeight.Medium),
                     color = MiuixTheme.colorScheme.onBackground,
                 )
             }
             Text(
                 text = valueText,
-                style = MiuixTheme.textStyles.footnote1.copy(fontWeight = FontWeight.SemiBold),
+                style = MiuixTheme.textStyles.body2.copy(fontWeight = FontWeight.Medium),
                 color = accent,
             )
         }

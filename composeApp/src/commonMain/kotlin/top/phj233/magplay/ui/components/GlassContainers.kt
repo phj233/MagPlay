@@ -64,7 +64,7 @@ fun GlassSectionHeader(
     ) {
         Text(
             text = title,
-            style = MiuixTheme.textStyles.footnote1.copy(fontWeight = FontWeight.SemiBold),
+            style = MiuixTheme.textStyles.subtitle.copy(fontWeight = FontWeight.SemiBold),
             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
         )
         trailing?.invoke()

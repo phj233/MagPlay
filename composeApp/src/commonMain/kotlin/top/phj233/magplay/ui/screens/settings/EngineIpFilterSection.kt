@@ -71,7 +71,7 @@ internal fun EngineIpFilterSection(
                 )
                 Text(
                     text = "支持 P2P / CIDR / .gz 列表（http/https）；地址不可达时启动自动跳过，避免阻塞引擎。",
-                    style = MiuixTheme.textStyles.footnote2,
+                    style = MiuixTheme.textStyles.body2,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 )
                 SecondaryGlassButton(

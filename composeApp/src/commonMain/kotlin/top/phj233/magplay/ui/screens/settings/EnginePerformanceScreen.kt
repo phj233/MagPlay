@@ -112,12 +112,12 @@ fun EnginePerformanceScreen(
                                     engineRunning -> "引擎运行中 · 参数已实时同步"
                                     else -> "引擎待机 · 下次启动自动应用"
                                 },
-                                style = MiuixTheme.textStyles.body1.copy(fontWeight = FontWeight.SemiBold),
+                                style = MiuixTheme.textStyles.headline1.copy(fontWeight = FontWeight.Medium),
                                 color = MiuixTheme.colorScheme.onBackground,
                             )
                             Text(
                                 text = "限速零中断生效；空队列时并发参数自动热重载，有活跃任务时可手动重启以免断流。",
-                                style = MiuixTheme.textStyles.footnote2,
+                                style = MiuixTheme.textStyles.body2,
                                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                             )
                         }
@@ -291,7 +291,7 @@ fun EnginePerformanceScreen(
                     ) {
                         Text(
                             text = "监听端口（留空或 0 为随机）",
-                            style = MiuixTheme.textStyles.body2.copy(fontWeight = FontWeight.Medium),
+                            style = MiuixTheme.textStyles.headline1.copy(fontWeight = FontWeight.Medium),
                             color = MiuixTheme.colorScheme.onBackground,
                         )
                         Row(

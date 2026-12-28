@@ -175,7 +175,7 @@ fun SettingsScreen(
                         )
                         Text(
                             text = "变更目录时会自动迁移旧文件，并确保创建 MagPlay 子目录。",
-                            style = MiuixTheme.textStyles.footnote2,
+                            style = MiuixTheme.textStyles.body2,
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         )
                         Row(
