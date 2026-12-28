@@ -6,6 +6,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstdint>
+#include <filesystem>
 #include <fstream>
 #include <memory>
 #include <string>
@@ -246,51 +247,95 @@ void LocalHttpServer::register_routes() {
         }
 
         res.set_header("Accept-Ranges", "bytes");
-        if (!req.ranges.empty() && req.ranges[0].first >= 0 && req.ranges[0].first < target.file_size) {
-            engine_.prioritize_stream_range(target, static_cast<std::int64_t>(req.ranges[0].first), 0);
-        } else {
-            engine_.prioritize_stream_range(target, 0, 0);
+        const bool is_preview = req.has_param("purpose") && req.get_param_value("purpose") == "preview";
+        const std::int64_t start_pos = (!req.ranges.empty() && req.ranges[0].first >= 0 && req.ranges[0].first < target.file_size)
+            ? static_cast<std::int64_t>(req.ranges[0].first)
+            : 0;
+        const bool is_tail_probe = engine_.is_tail_region(target, start_pos);
+        std::uint64_t stream_gen = 0;
+        if (!is_preview) {
+            if (!is_tail_probe) {
+                stream_gen = engine_.register_stream_request(target);
+            }
+            engine_.prioritize_stream_range(target, start_pos, 0, /*is_seek=*/true, /*is_metadata_only=*/is_tail_probe);
         }
 
         const std::string mime = mime_for_path(target.full_path);
         const auto file_size = static_cast<std::size_t>(target.file_size);
         auto reader_target = std::move(target);
-        auto first_chunk = std::make_shared<std::atomic<bool>>(true);
+        auto last_piece = std::make_shared<std::atomic<int>>(-1);
         res.set_content_provider(
             file_size,
             mime.c_str(),
-            [this, reader_target, first_chunk](std::size_t offset, std::size_t length, httplib::DataSink& sink) -> bool {
+            [this, reader_target, last_piece, is_preview, is_tail_probe, stream_gen](
+                std::size_t offset,
+                std::size_t length,
+                httplib::DataSink& sink
+            ) -> bool {
+                const auto should_abort = [this, &sink, &reader_target, is_preview, is_tail_probe, stream_gen]() -> bool {
+                    if (!sink.is_writable()) return true;
+                    if (!is_preview && !is_tail_probe && !engine_.is_stream_generation_current(reader_target, stream_gen)) {
+                        return true;
+                    }
+                    return false;
+                };
+                if (should_abort()) return false;
+
                 const std::int64_t cur_pos = static_cast<std::int64_t>(offset);
                 auto ti = reader_target.handle.torrent_file();
                 if (!ti) return false;
                 const std::int64_t pl = ti->piece_length();
-                const auto piece = libtorrent::piece_index_t(static_cast<int>((reader_target.file_offset_in_torrent + cur_pos) / pl));
+                if (pl <= 0) return false;
+                const std::int64_t abs_pos = reader_target.file_offset_in_torrent + cur_pos;
+                const int piece_idx = static_cast<int>(abs_pos / pl);
+                const auto piece = libtorrent::piece_index_t(piece_idx);
 
-                reader_target.handle.set_piece_deadline(piece, 0);
-                if (first_chunk->exchange(false) || (cur_pos % pl) < static_cast<std::int64_t>(length)) {
-                    engine_.prioritize_stream_range(reader_target, cur_pos, static_cast<std::int64_t>(length));
-                }
-                if (!engine_.wait_for_piece(
-                    reader_target.handle,
-                    piece,
-                    std::chrono::seconds(90),
-                    [&sink]() { return !sink.is_writable(); }
-                )) {
-                    return false;
+                // 按单分片边界切分回传：cpp-httplib 会按已写入字节数循环回调本函数，
+                // 避免在超长 Range(bytes=0-) 下只等首片就直读未下载的稀疏文件区域
+                const std::int64_t piece_end_abs = static_cast<std::int64_t>(piece_idx + 1) * pl;
+                const std::size_t to_piece_end = static_cast<std::size_t>(std::max<std::int64_t>(1, piece_end_abs - abs_pos));
+                const std::size_t batch_len = std::min(length, to_piece_end);
+
+                if (last_piece->exchange(piece_idx) != piece_idx) {
+                    if (!is_preview) {
+                        engine_.prioritize_stream_range(
+                            reader_target,
+                            cur_pos,
+                            static_cast<std::int64_t>(batch_len),
+                            /*is_seek=*/false,
+                            /*is_metadata_only=*/is_tail_probe
+                        );
+                    }
+                    const auto wait_timeout = is_preview
+                        ? std::chrono::milliseconds(300)
+                        : std::chrono::milliseconds(90000);
+                    if (!engine_.wait_for_piece(reader_target.handle, piece, wait_timeout, should_abort)) {
+                        return false;
+                    }
+                } else if (!reader_target.handle.have_piece(piece)) {
+                    const auto wait_timeout = is_preview
+                        ? std::chrono::milliseconds(300)
+                        : std::chrono::milliseconds(90000);
+                    if (!engine_.wait_for_piece(reader_target.handle, piece, wait_timeout, should_abort)) {
+                        return false;
+                    }
                 }
 
-                std::ifstream ifs(reader_target.full_path, std::ios::binary);
+                std::ifstream ifs(std::filesystem::u8path(reader_target.full_path), std::ios::binary);
                 if (!ifs) return false;
                 ifs.seekg(cur_pos, std::ios::beg);
                 constexpr std::size_t kChunk = 64 * 1024;
-                std::vector<char> buf(std::min(length, kChunk));
-                std::size_t remaining = length;
+                std::vector<char> buf(std::min(batch_len, kChunk));
+                std::size_t remaining = batch_len;
                 while (remaining > 0) {
+                    if (should_abort()) return false;
                     const std::size_t want = std::min(remaining, buf.size());
                     ifs.read(buf.data(), static_cast<std::streamsize>(want));
                     const std::streamsize got = ifs.gcount();
                     if (got <= 0) return false;
-                    sink.write(buf.data(), static_cast<std::size_t>(got));
+                    if (!sink.write(buf.data(), static_cast<std::size_t>(got))) {
+                        return false;
+                    }
                     remaining -= static_cast<std::size_t>(got);
                 }
                 return true;

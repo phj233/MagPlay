@@ -20,6 +20,12 @@ import kotlinx.coroutines.withTimeoutOrNull
  * - 使用 Mutex 串行复用单个 MediaMetadataRetriever，避免并发 Range 请求冲击播放带宽
  */
 internal class SeekThumbnailProvider(private val streamUrl: String) {
+    // 标记为预览请求，防止拖动抓帧时触发主播放流 seek 抢占与 cancel_non_critical
+    private val previewUrl: String = if (streamUrl.contains('?')) {
+        "$streamUrl&purpose=preview"
+    } else {
+        "$streamUrl?purpose=preview"
+    }
     private val cache = LruCache<Long, ImageBitmap>(48)
     private val failedAtMs = mutableMapOf<Long, Long>()
     private val mutex = Mutex()
@@ -86,7 +92,7 @@ internal class SeekThumbnailProvider(private val streamUrl: String) {
         retriever?.let { return it }
         return try {
             MediaMetadataRetriever().apply {
-                setDataSource(streamUrl, emptyMap())
+                setDataSource(previewUrl, emptyMap())
                 retriever = this
             }
         } catch (_: Exception) {

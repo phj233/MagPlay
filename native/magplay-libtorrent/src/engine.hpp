@@ -96,7 +96,17 @@ public:
         int file_index = 0;
     };
     bool resolve_stream_target(const std::string& id_or_hash, int file_index, StreamTarget* out);
-    void prioritize_stream_range(const StreamTarget& target, std::int64_t file_pos, std::int64_t bytes_hint);
+    bool is_tail_region(const StreamTarget& target, std::int64_t file_pos) const;
+    void prewarm_file_metadata(const StreamTarget& target);
+    std::uint64_t register_stream_request(const StreamTarget& target);
+    bool is_stream_generation_current(const StreamTarget& target, std::uint64_t gen) const;
+    void prioritize_stream_range(
+        const StreamTarget& target,
+        std::int64_t file_pos,
+        std::int64_t bytes_hint,
+        bool is_seek = false,
+        bool is_metadata_only = false
+    );
     bool wait_for_piece(
         const libtorrent::torrent_handle& h,
         libtorrent::piece_index_t piece,
@@ -137,6 +147,7 @@ private:
     void apply_ip_filters(const EngineConfig& cfg);
     void rebuild_ip_filter_locked();
     void scan_anti_leech_peers();
+    void prewarm_torrent_file(const libtorrent::torrent_handle& h, int file_index);
 
     mutable std::mutex mu_;
     mutable std::mutex player_state_mu_;
@@ -159,6 +170,7 @@ private:
     // 为稳定兼容 LibtorrentHttpEngine 的整数 ID 或 info_hash 寻址
     std::unordered_map<std::string, int> hash_to_id_;
     std::unordered_map<std::string, int> last_stream_piece_;
+    std::unordered_map<std::string, std::uint64_t> stream_generations_;
     std::unordered_set<std::string> anti_leech_blocked_ips_;
     libtorrent::ip_filter user_ip_filter_;
     libtorrent::ip_filter anti_leech_filter_;
