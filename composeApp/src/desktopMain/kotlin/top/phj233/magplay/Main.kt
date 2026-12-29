@@ -1,10 +1,13 @@
 package top.phj233.magplay
 
+import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import java.awt.Desktop
+import javax.imageio.ImageIO
 import kotlinx.coroutines.runBlocking
 import org.koin.core.context.startKoin
 import top.phj233.magplay.di.appModules
@@ -22,6 +25,9 @@ fun main(args: Array<String>) {
         modules(appModules)
     }
     application {
+        val windowIcon = Thread.currentThread().contextClassLoader
+            .getResourceAsStream("magplay_icon.png")
+            ?.use { BitmapPainter(ImageIO.read(it).toComposeImageBitmap()) }
         Window(
             onCloseRequest = {
                 runBlocking {
@@ -30,6 +36,7 @@ fun main(args: Array<String>) {
                 exitApplication()
             },
             title = "MagPlay",
+            icon = windowIcon,
             state = rememberWindowState(width = 1080.dp, height = 760.dp),
         ) {
             MagPlayApp()
