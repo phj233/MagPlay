@@ -13,13 +13,13 @@ namespace magplay::mcp {
 void register_peers_trackers_tools(std::vector<ToolDef>& out) {
     out.push_back({
         "list_peers",
-        "列出已连接节点（直接读取 libtorrent 实时速率、协议、加密与完成率，默认返回前 20 条）。",
+        "List connected peers with real-time libtorrent rates, protocol, encryption, and completion progress (default top 20).",
         {
             {"type", "object"},
             {"required", nlohmann::json::array({"id"})},
             {"properties", {
                 {"id", {{"type", "string"}}},
-                {"limit", {{"type", "integer"}, {"description", "返回条数 1..100，默认 20"}}},
+                {"limit", {{"type", "integer"}, {"description", "Max peers to return (1..100, default 20)"}}},
                 {"sort", {{"type", "string"}, {"enum", nlohmann::json::array({"down", "up", "progress"})}}}
             }}
         },
@@ -50,7 +50,7 @@ void register_peers_trackers_tools(std::vector<ToolDef>& out) {
 
     out.push_back({
         "get_peer_summary",
-        "聚合统计当前任务节点的协议分布（TCP/uTP/WebRTC）、IPv6/MSE 加密/做种/阻塞比例与客户端家族。",
+        "Aggregate peer distribution by protocol (TCP/uTP/WebRTC), IPv6, MSE encryption, seed/choke ratios, and client family.",
         {
             {"type", "object"},
             {"required", nlohmann::json::array({"id"})},
@@ -95,7 +95,7 @@ void register_peers_trackers_tools(std::vector<ToolDef>& out) {
 
     out.push_back({
         "list_torrent_trackers",
-        "查询任务内 libtorrent 实际注册的 Tracker 列表、层级与最近汇报状态。",
+        "Query trackers registered in libtorrent for a torrent along with tier and last announce status.",
         {
             {"type", "object"},
             {"required", nlohmann::json::array({"id"})},
@@ -122,7 +122,7 @@ void register_peers_trackers_tools(std::vector<ToolDef>& out) {
 
     out.push_back({
         "probe_trackers",
-        "对指定 info_hash 并发探测 Tracker（默认复用引擎已启用 Tracker 列表）。",
+        "Concurrently probe trackers for an info_hash (defaults to engine enabled trackers).",
         {
             {"type", "object"},
             {"required", nlohmann::json::array({"info_hash"})},
@@ -165,7 +165,7 @@ void register_peers_trackers_tools(std::vector<ToolDef>& out) {
 
     out.push_back({
         "reannounce_torrent",
-        "强制对指定任务触发一次全量 Tracker re-announce 并返回实际汇报结果。",
+        "Force a full Tracker and DHT re-announce for a torrent and return the announce status.",
         {
             {"type", "object"},
             {"required", nlohmann::json::array({"info_hash"})},

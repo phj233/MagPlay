@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.json.Json
+import top.phj233.magplay.i18n.I18n
 import top.phj233.magplay.model.DefaultTrackers
 import top.phj233.magplay.model.TrackerAnnounceStatus
 import top.phj233.magplay.model.TrackerEntry
@@ -75,7 +76,7 @@ class TrackerRepository(
     suspend fun importFromUrl(url: String): Result<Int> = runCatching {
         val target = url.trim()
         require(target.startsWith("http://", ignoreCase = true) || target.startsWith("https://", ignoreCase = true)) {
-            "请输入有效的 http:// 或 https:// TrackerList 地址"
+            I18n.strings.errInvalidTrackerUrl
         }
         val text = httpClient.get(target).bodyAsText()
         addTrackers(text)

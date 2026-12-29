@@ -45,6 +45,20 @@ import top.yukonga.miuix.kmp.icon.symbol.Refresh
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
+import org.jetbrains.compose.resources.stringResource
+import top.phj233.magplay.generated.resources.Res
+import top.phj233.magplay.generated.resources.player_tracker_enabled_count
+import top.phj233.magplay.generated.resources.tracker_actions_desc
+import top.phj233.magplay.generated.resources.tracker_copied_list
+import top.phj233.magplay.generated.resources.tracker_default_subtitle
+import top.phj233.magplay.generated.resources.tracker_empty_desc
+import top.phj233.magplay.generated.resources.tracker_empty_title
+import top.phj233.magplay.generated.resources.tracker_list_section
+import top.phj233.magplay.generated.resources.tracker_paste_add_confirm
+import top.phj233.magplay.generated.resources.tracker_paste_add_desc
+import top.phj233.magplay.generated.resources.tracker_paste_add_title
+import top.phj233.magplay.generated.resources.tracker_read_file_failed
+import top.phj233.magplay.generated.resources.tracker_sync_best_btn
 
 /**
  * 二级页面：Tracker 管理。顶部「已启用」汇总卡片固定不动，
@@ -76,13 +90,15 @@ fun TrackerManagerScreen(
 
     val accent = MagPlayPalette.accent(isDark)
     val writeClipboard = rememberClipboardWriter()
+    val readFileFailedTpl = stringResource(Res.string.tracker_read_file_failed, "%1\$s")
+    val copiedListMsg = stringResource(Res.string.tracker_copied_list, trackers.size)
     val openFilePicker = rememberTextFilePicker { result ->
         result
             .onSuccess { content -> onAddTrackers(content) }
-            .onFailure { err -> onNotify("读取文件失败: ${err.message}") }
+            .onFailure { err -> onNotify(readFileFailedTpl.replace("%1\$s", err.message.orEmpty())) }
     }
     val enabledCount = trackers.count { it.enabled }
-    val summarySubtitle = formatTrackerSummarySubtitle(trackers, defaultText = "持久化存储 · 自动去重")
+    val summarySubtitle = formatTrackerSummarySubtitle(trackers, defaultText = stringResource(Res.string.tracker_default_subtitle))
 
     Column(
         modifier = Modifier
@@ -110,7 +126,7 @@ fun TrackerManagerScreen(
                 )
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "已启用 $enabledCount / ${trackers.size}",
+                        text = stringResource(Res.string.player_tracker_enabled_count, enabledCount, trackers.size),
                         style = MiuixTheme.textStyles.headline1.copy(fontWeight = FontWeight.Medium),
                         color = MiuixTheme.colorScheme.onBackground,
                     )
@@ -127,7 +143,7 @@ fun TrackerManagerScreen(
                 ) {
                     Icon(
                         imageVector = MiuixIcons.Symbol.Add.toImageVector(),
-                        contentDescription = "粘贴添加 Tracker",
+                        contentDescription = stringResource(Res.string.tracker_paste_add_desc),
                         tint = accent,
                     )
                 }
@@ -138,7 +154,7 @@ fun TrackerManagerScreen(
                 ) {
                     Icon(
                         imageVector = MiuixIcons.Symbol.More.toImageVector(),
-                        contentDescription = "导入与管理操作",
+                        contentDescription = stringResource(Res.string.tracker_actions_desc),
                         tint = MiuixTheme.colorScheme.onBackground,
                     )
                 }
@@ -150,14 +166,14 @@ fun TrackerManagerScreen(
         if (trackers.isEmpty()) {
             GlassEmptyState(
                 icon = MiuixIcons.Symbol.Refresh.toImageVector(),
-                title = "暂无 Tracker",
-                description = "可点击右上角 + 粘贴添加，或在「更多」中从文件/URL 导入。",
+                title = stringResource(Res.string.tracker_empty_title),
+                description = stringResource(Res.string.tracker_empty_desc),
                 isDark = isDark,
-                actionText = "同步推荐列表",
+                actionText = stringResource(Res.string.tracker_sync_best_btn),
                 onAction = onFetchBestTrackers,
             )
         } else {
-            GlassSectionHeader(title = "Tracker 列表 (${trackers.size})")
+            GlassSectionHeader(title = stringResource(Res.string.tracker_list_section, trackers.size))
             Spacer(modifier = Modifier.height(8.dp))
             GlassGroup(
                 isDark = isDark,
@@ -198,7 +214,7 @@ fun TrackerManagerScreen(
         onOpenSubscription = { showSubscriptionSheet = true },
         onExportCopy = {
             writeClipboard(onExportText())
-            onNotify("已复制 ${trackers.size} 条 TrackerList")
+            onNotify(copiedListMsg)
         },
         onResetDefaults = onResetTrackers,
     )
@@ -220,8 +236,8 @@ fun TrackerManagerScreen(
             show = true,
             isDark = isDark,
             backdrop = pageBackdrop,
-            title = "粘贴添加 Tracker",
-            confirmText = "添加并去重",
+            title = stringResource(Res.string.tracker_paste_add_title),
+            confirmText = stringResource(Res.string.tracker_paste_add_confirm),
             onDismiss = { showAddSheet = false },
             onConfirm = onAddTrackers,
         )

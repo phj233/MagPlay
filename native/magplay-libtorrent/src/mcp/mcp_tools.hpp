@@ -67,6 +67,7 @@ void register_engine_tools(std::vector<ToolDef>& out);
 void register_torrent_tools(std::vector<ToolDef>& out);
 void register_streaming_tools(std::vector<ToolDef>& out);
 void register_peers_trackers_tools(std::vector<ToolDef>& out);
+void register_settings_tools(std::vector<ToolDef>& out);
 
 } // namespace mcp
 } // namespace magplay

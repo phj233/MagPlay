@@ -59,7 +59,7 @@ bool LocalHttpServer::start(uint16_t* out_port, std::string* err_out) {
 
     const int bound = server_->bind_to_any_port("127.0.0.1");
     if (bound <= 0) {
-        if (err_out) *err_out = "本地回环 HTTP 端口绑定失败";
+        if (err_out) *err_out = "Failed to bind loopback HTTP port";
         server_.reset();
         return false;
     }

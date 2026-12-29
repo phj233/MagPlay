@@ -21,6 +21,18 @@ import top.phj233.magplay.ui.platform.rememberClipboardWriter
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import org.jetbrains.compose.resources.stringResource
+import top.phj233.magplay.generated.resources.Res
+import top.phj233.magplay.generated.resources.engine_mcp_badge_loopback
+import top.phj233.magplay.generated.resources.engine_mcp_copied_adb
+import top.phj233.magplay.generated.resources.engine_mcp_copied_url
+import top.phj233.magplay.generated.resources.engine_mcp_copy_adb
+import top.phj233.magplay.generated.resources.engine_mcp_copy_url
+import top.phj233.magplay.generated.resources.engine_mcp_enable_summary
+import top.phj233.magplay.generated.resources.engine_mcp_enable_title
+import top.phj233.magplay.generated.resources.engine_mcp_loopback_note
+import top.phj233.magplay.generated.resources.engine_mcp_section
+import top.phj233.magplay.generated.resources.engine_mcp_standby_hint
 
 /**
  * 内置 MCP（Model Context Protocol）调试服务配置与地址复制区块。
@@ -43,13 +55,13 @@ internal fun EngineMcpSection(
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         GlassSectionHeader(
-            title = "内置 MCP 调试服务",
-            trailing = { GlassBadge(text = "仅本机回环", tint = accent) },
+            title = stringResource(Res.string.engine_mcp_section),
+            trailing = { GlassBadge(text = stringResource(Res.string.engine_mcp_badge_loopback), tint = accent) },
         )
         GlassGroup(isDark = isDark) {
             SwitchPreference(
-                title = "启用 MCP 服务 (/mcp)",
-                summary = "提供 21 个引擎/节点/分片/播放器 JSON-RPC 工具，供 Agent 免截图调试",
+                title = stringResource(Res.string.engine_mcp_enable_title),
+                summary = stringResource(Res.string.engine_mcp_enable_summary, MCP_TOOL_COUNT),
                 checked = config.enableMcpServer,
                 onCheckedChange = { checked ->
                     haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
@@ -66,37 +78,39 @@ internal fun EngineMcpSection(
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Text(
-                        text = mcpUrl ?: "引擎未启动（解析或播放后自动分配端口）",
+                        text = mcpUrl ?: stringResource(Res.string.engine_mcp_standby_hint),
                         style = MiuixTheme.textStyles.body2,
                         color = MiuixTheme.colorScheme.onBackground,
                         modifier = Modifier.fillMaxWidth(),
                     )
                     Text(
-                        text = adbCmd ?: "仅监听 127.0.0.1 并拦截浏览器跨域 Origin",
+                        text = adbCmd ?: stringResource(Res.string.engine_mcp_loopback_note),
                         style = MiuixTheme.textStyles.body2,
                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     )
                 }
                 if (mcpUrl != null && adbCmd != null) {
+                    val copiedUrlMsg = stringResource(Res.string.engine_mcp_copied_url, mcpUrl)
+                    val copiedAdbMsg = stringResource(Res.string.engine_mcp_copied_adb)
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         SecondaryGlassButton(
-                            text = "复制 MCP 地址",
+                            text = stringResource(Res.string.engine_mcp_copy_url),
                             isDark = isDark,
                             onClick = {
                                 writeClipboard(mcpUrl)
-                                onNotify("已复制 $mcpUrl")
+                                onNotify(copiedUrlMsg)
                             },
                             modifier = Modifier.weight(1f),
                         )
                         SecondaryGlassButton(
-                            text = "复制 adb 命令",
+                            text = stringResource(Res.string.engine_mcp_copy_adb),
                             isDark = isDark,
                             onClick = {
                                 writeClipboard(adbCmd)
-                                onNotify("已复制端口转发命令")
+                                onNotify(copiedAdbMsg)
                             },
                             modifier = Modifier.weight(1f),
                         )
@@ -106,3 +120,5 @@ internal fun EngineMcpSection(
         }
     }
 }
+
+private const val MCP_TOOL_COUNT = 25

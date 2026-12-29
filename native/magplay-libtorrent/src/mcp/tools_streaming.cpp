@@ -8,13 +8,13 @@ namespace magplay::mcp {
 void register_streaming_tools(std::vector<ToolDef>& out) {
     out.push_back({
         "get_torrent_stats",
-        "获取指定任务的详细实时指标与首尾/播放窗口分片摘要（替代截图查速度、进度、连接池与连续缓冲）。",
+        "Get detailed real-time stats plus header/footer and playback-window piece summary for a torrent.",
         {
             {"type", "object"},
             {"required", nlohmann::json::array({"id"})},
             {"properties", {
                 {"id", {{"type", "string"}}},
-                {"file_index", {{"type", "integer"}, {"description", "可选：要检查首尾/连续缓冲的文件索引，默认 0"}}}
+                {"file_index", {{"type", "integer"}, {"description", "Optional file index to inspect (default 0)"}}}
             }}
         },
         [](TorrentEngine& eng, const nlohmann::json& args) {
@@ -34,7 +34,7 @@ void register_streaming_tools(std::vector<ToolDef>& out) {
 
     out.push_back({
         "get_piece_map",
-        "返回指定任务的 RLE 压缩已拥有分片区间与缺失的首尾/播放游标邻近分片索引，极低 token 开销。",
+        "Return RLE-compressed owned piece ranges and missing head/tail/playback-cursor pieces.",
         {
             {"type", "object"},
             {"required", nlohmann::json::array({"id"})},
@@ -54,14 +54,14 @@ void register_streaming_tools(std::vector<ToolDef>& out) {
 
     out.push_back({
         "probe_file_stream",
-        "检查指定文件与可选字节偏移处对应的分片是否已就绪、首尾 moov 分片状态与流地址。",
+        "Inspect whether pieces at a file/byte offset are ready, head/tail moov status, and local stream URL.",
         {
             {"type", "object"},
             {"required", nlohmann::json::array({"id", "file_index"})},
             {"properties", {
                 {"id", {{"type", "string"}}},
                 {"file_index", {{"type", "integer"}}},
-                {"offset_bytes", {{"type", "integer"}, {"description", "可选：检查的文件内字节偏移"}}}
+                {"offset_bytes", {{"type", "integer"}, {"description", "Optional byte offset within the file"}}}
             }}
         },
         [](TorrentEngine& eng, const nlohmann::json& args) {
@@ -79,7 +79,7 @@ void register_streaming_tools(std::vector<ToolDef>& out) {
 
     out.push_back({
         "get_player_state",
-        "获取 UI 侧推送的最新播放器状态快照（播放/缓冲、进度、时长、分辨率、报错信息与更新时间）。",
+        "Get the latest player state snapshot pushed from the UI (playing/buffering, position, duration, resolution, error, age).",
         {{"type", "object"}, {"properties", nlohmann::json::object()}},
         [](TorrentEngine& eng, const nlohmann::json&) {
             return ok_json(eng.get_player_state());

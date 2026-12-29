@@ -15,6 +15,11 @@ import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import org.jetbrains.compose.resources.stringResource
+import top.phj233.magplay.generated.resources.Res
+import top.phj233.magplay.generated.resources.perm_all_files_denied_summary
+import top.phj233.magplay.generated.resources.perm_all_files_granted_summary
+import top.phj233.magplay.generated.resources.perm_all_files_title
 
 @Composable
 actual fun rememberStoragePermissionController(): Pair<StoragePermissionState, () -> Unit> {
@@ -32,21 +37,16 @@ actual fun rememberStoragePermissionController(): Pair<StoragePermissionState, (
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    val state = if (granted) {
-        StoragePermissionState(
-            needsRequest = false,
-            granted = true,
-            title = "所有文件访问权限",
-            summary = "已授权，可直接读写下载目录与自定义公共文件夹",
-        )
-    } else {
-        StoragePermissionState(
-            needsRequest = true,
-            granted = false,
-            title = "所有文件访问权限",
-            summary = "未授权 · 点击前往系统设置开启以支持自定义下载目录",
-        )
-    }
+    val title = stringResource(Res.string.perm_all_files_title)
+    val summary = stringResource(
+        if (granted) Res.string.perm_all_files_granted_summary else Res.string.perm_all_files_denied_summary,
+    )
+    val state = StoragePermissionState(
+        needsRequest = !granted,
+        granted = granted,
+        title = title,
+        summary = summary,
+    )
     return state to { openAllFilesAccessSettings(context) }
 }
 

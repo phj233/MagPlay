@@ -16,7 +16,7 @@ import top.phj233.magplay.native.libtorrent.magplay_reannounce
 actual object TorrentBridge {
     actual fun start(downloadDir: String, trackersJson: String, configJson: String): String {
         val ptr = magplay_engine_start(downloadDir, trackersJson, configJson)
-            ?: error("magplay_engine_start 返回空指针")
+            ?: error("magplay_engine_start returned null")
         return try {
             ptr.toKString()
         } finally {
@@ -35,7 +35,7 @@ actual object TorrentBridge {
     actual fun port(): Int = magplay_engine_port().toInt()
 
     actual fun probeTrackers(requestJson: String): String {
-        val ptr = magplay_probe_trackers(requestJson) ?: error("magplay_probe_trackers 返回空指针")
+        val ptr = magplay_probe_trackers(requestJson) ?: error("magplay_probe_trackers returned null")
         return try {
             ptr.toKString()
         } finally {
@@ -44,7 +44,7 @@ actual object TorrentBridge {
     }
 
     actual fun reannounce(requestJson: String): String {
-        val ptr = magplay_reannounce(requestJson) ?: error("magplay_reannounce 返回空指针")
+        val ptr = magplay_reannounce(requestJson) ?: error("magplay_reannounce returned null")
         return try {
             ptr.toKString()
         } finally {
@@ -57,7 +57,7 @@ actual object TorrentBridge {
     }
 
     actual fun diagnoseNetwork(): String {
-        val ptr = magplay_diagnose_network() ?: error("magplay_diagnose_network 返回空指针")
+        val ptr = magplay_diagnose_network() ?: error("magplay_diagnose_network returned null")
         return try {
             ptr.toKString()
         } finally {

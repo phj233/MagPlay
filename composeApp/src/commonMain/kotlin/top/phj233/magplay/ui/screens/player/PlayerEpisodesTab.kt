@@ -29,6 +29,9 @@ import top.yukonga.miuix.kmp.icon.symbol.Play
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
+import org.jetbrains.compose.resources.stringResource
+import top.phj233.magplay.generated.resources.Res
+import top.phj233.magplay.generated.resources.player_playing_prefix
 
 @Composable
 internal fun PlayerEpisodesTab(
@@ -78,7 +81,7 @@ internal fun PlayerEpisodesTab(
                             )
                             Text(
                                 text = if (active) {
-                                    "正在播放 · ${FormatUtils.formatBytes(video.size)}"
+                                    stringResource(Res.string.player_playing_prefix, FormatUtils.formatBytes(video.size))
                                 } else {
                                     FormatUtils.formatBytes(video.size)
                                 },

@@ -41,10 +41,39 @@ import java.util.Locale
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import org.jetbrains.compose.resources.stringResource
 import top.phj233.magplay.composeapp.R
+import top.phj233.magplay.generated.resources.Res
+import top.phj233.magplay.generated.resources.player_audio_track_prefix
+import top.phj233.magplay.generated.resources.player_error_codec_unsupported
+import top.phj233.magplay.generated.resources.player_error_playback_failed
+import top.phj233.magplay.generated.resources.player_error_retrying
+import top.phj233.magplay.generated.resources.player_lang_en
+import top.phj233.magplay.generated.resources.player_lang_ja
+import top.phj233.magplay.generated.resources.player_lang_ko
+import top.phj233.magplay.generated.resources.player_lang_zh
+import top.phj233.magplay.generated.resources.player_lang_zh_hans
+import top.phj233.magplay.generated.resources.player_lang_zh_hant
+import top.phj233.magplay.generated.resources.player_subtitle_track_prefix
+import top.phj233.magplay.i18n.I18n
 import top.phj233.magplay.model.PlayerConfig
 
 private const val MAX_RETRY_ATTEMPTS = 12
+
+private data class PlayerSurfaceStrings(
+    val languageTag: String,
+    val audioTrackPrefix: String,
+    val subtitleTrackPrefix: String,
+    val langZhHans: String,
+    val langZhHant: String,
+    val langZh: String,
+    val langJa: String,
+    val langEn: String,
+    val langKo: String,
+    val errCodecTpl: String,
+    val errRetryingTpl: String,
+    val errFailedTpl: String,
+)
 
 @OptIn(UnstableApi::class)
 @Composable
@@ -62,6 +91,22 @@ actual fun VideoPlayerSurface(
     val currentOnSnapshot by rememberUpdatedState(onSnapshot)
     val currentOnControllerReady by rememberUpdatedState(onControllerReady)
     val currentConfig by rememberUpdatedState(playerConfig)
+    val surfaceStrings by rememberUpdatedState(
+        PlayerSurfaceStrings(
+            languageTag = I18n.resolvedLanguage.value.tag,
+            audioTrackPrefix = stringResource(Res.string.player_audio_track_prefix),
+            subtitleTrackPrefix = stringResource(Res.string.player_subtitle_track_prefix),
+            langZhHans = stringResource(Res.string.player_lang_zh_hans),
+            langZhHant = stringResource(Res.string.player_lang_zh_hant),
+            langZh = stringResource(Res.string.player_lang_zh),
+            langJa = stringResource(Res.string.player_lang_ja),
+            langEn = stringResource(Res.string.player_lang_en),
+            langKo = stringResource(Res.string.player_lang_ko),
+            errCodecTpl = stringResource(Res.string.player_error_codec_unsupported, "%1\$s"),
+            errRetryingTpl = stringResource(Res.string.player_error_retrying, "%1\$d", "%2\$d"),
+            errFailedTpl = stringResource(Res.string.player_error_playback_failed, "%1\$s"),
+        ),
+    )
     var retryCount by remember(streamUrl) { mutableIntStateOf(0) }
     var pendingRetry by remember(streamUrl) { mutableIntStateOf(0) }
     var lastError by remember(streamUrl) { mutableStateOf<String?>(null) }
@@ -116,7 +161,12 @@ actual fun VideoPlayerSurface(
                     groupIndex = groupIndex,
                     trackIndex = trackIndex,
                     id = format.id ?: "$groupIndex:$trackIndex",
-                    label = buildTrackLabel(format, type, if (type == C.TRACK_TYPE_AUDIO) nextAudio.size else nextText.size),
+                    label = buildTrackLabel(
+                        format,
+                        type,
+                        if (type == C.TRACK_TYPE_AUDIO) nextAudio.size else nextText.size,
+                        surfaceStrings,
+                    ),
                     language = format.language.orEmpty(),
                     formatLabel = formatMimeLabel(format.sampleMimeType),
                     isSelected = group.isTrackSelected(trackIndex),
@@ -283,14 +333,18 @@ actual fun VideoPlayerSurface(
             override fun onPlayerError(error: PlaybackException) {
                 val isCodecError = error.errorCode == PlaybackException.ERROR_CODE_DECODER_INIT_FAILED ||
                     error.errorCode == PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED
+                val s = surfaceStrings
                 if (isCodecError) {
-                    lastError = "当前视频编码不受系统播放器支持（${error.errorCodeName}）"
+                    lastError = s.errCodecTpl.replace("%1\$s", error.errorCodeName)
                 } else if (retryCount < MAX_RETRY_ATTEMPTS) {
                     retryCount++
                     pendingRetry++
-                    lastError = "正在等待首尾分片/关键数据，自动重试 $retryCount/$MAX_RETRY_ATTEMPTS…"
+                    lastError = s.errRetryingTpl
+                        .replace("%1\$d", retryCount.toString())
+                        .replace("%2\$d", MAX_RETRY_ATTEMPTS.toString())
                 } else {
-                    lastError = error.localizedMessage?.takeIf { it.isNotBlank() } ?: "播放失败（${error.errorCodeName}）"
+                    lastError = error.localizedMessage?.takeIf { it.isNotBlank() }
+                        ?: s.errFailedTpl.replace("%1\$s", error.errorCodeName)
                 }
                 emitSnapshot()
             }
@@ -373,35 +427,34 @@ private fun applySubtitleConfig(
     view.setBottomPaddingFraction(if (controlsVisible) 0.16f else 0.06f)
 }
 
-private fun buildTrackLabel(format: Format, type: Int, index: Int): String {
-    val langName = formatLanguageName(format.language)
+private fun buildTrackLabel(format: Format, type: Int, index: Int, strings: PlayerSurfaceStrings): String {
+    val langName = formatLanguageName(format.language, strings)
     val explicitLabel = format.label?.trim()?.takeIf { it.isNotBlank() }
     val base = when {
         explicitLabel != null && langName.isNotBlank() && !explicitLabel.contains(langName, ignoreCase = true) ->
             "$explicitLabel ($langName)"
         explicitLabel != null -> explicitLabel
         langName.isNotBlank() -> langName
-        type == C.TRACK_TYPE_AUDIO -> "音轨 ${index + 1}"
-        else -> "字幕 ${index + 1}"
+        type == C.TRACK_TYPE_AUDIO -> "${strings.audioTrackPrefix} ${index + 1}"
+        else -> "${strings.subtitleTrackPrefix} ${index + 1}"
     }
     val fmt = formatMimeLabel(format.sampleMimeType)
-    return if (fmt.isNotBlank()) "$base · $fmt" else base
+    return if (fmt.isNotBlank()) "$base ($fmt)" else base
 }
 
-private fun formatLanguageName(raw: String?): String {
+private fun formatLanguageName(raw: String?, strings: PlayerSurfaceStrings): String {
     val code = raw?.trim()?.lowercase()?.takeIf { it.isNotBlank() && it != "und" } ?: return ""
     return when {
-        code.startsWith("zh-hans") || code == "chs" || code == "chi" || code == "zho" || code == "sc" -> "简体中文"
-        code.startsWith("zh-hant") || code == "cht" || code == "tc" -> "繁体中文"
-        code.startsWith("zh") -> "中文"
-        code.startsWith("ja") || code == "jpn" -> "日语"
-        code.startsWith("en") || code == "eng" -> "英语"
-        code.startsWith("ko") || code == "kor" -> "韩语"
-        else -> try {
-            Locale.forLanguageTag(code).getDisplayLanguage(Locale.SIMPLIFIED_CHINESE)
+        code.startsWith("zh-hans") || code == "chs" || code == "chi" || code == "zho" || code == "sc" -> strings.langZhHans
+        code.startsWith("zh-hant") || code == "cht" || code == "tc" -> strings.langZhHant
+        code.startsWith("zh") -> strings.langZh
+        code.startsWith("ja") || code == "jpn" -> strings.langJa
+        code.startsWith("en") || code == "eng" -> strings.langEn
+        code.startsWith("ko") || code == "kor" -> strings.langKo
+        else -> {
+            val displayLocale = Locale.forLanguageTag(strings.languageTag)
+            Locale.forLanguageTag(code).getDisplayLanguage(displayLocale)
                 .takeIf { it.isNotBlank() } ?: code.uppercase()
-        } catch (_: Exception) {
-            code.uppercase()
         }
     }
 }

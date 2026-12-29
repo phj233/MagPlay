@@ -164,17 +164,23 @@ nlohmann::json diagnose_network() {
         server_used = "stun.cloudflare.com:3478";
     }
 
+    std::string nat_code;
     std::string summary;
     if (!stun_ok && !has_v6) {
-        summary = "STUN 探测超时且无公网 IPv6（可能受限或无 UDP 出站）";
+        nat_code = "stun_timeout_no_ipv6";
+        summary = "STUN timed out and no global IPv6 (restricted or UDP blocked)";
     } else if (has_v6 && !stun_ok) {
-        summary = "IPv6 公网可达，IPv4 STUN 超时";
+        nat_code = "ipv6_only";
+        summary = "Global IPv6 reachable; IPv4 STUN timed out";
     } else if (stun_ok && !priv_v4 && !local_v4.empty() && ext_addr.rfind(local_v4 + ":", 0) == 0) {
-        summary = "IPv4 公网直连";
+        nat_code = "ipv4_direct";
+        summary = "Direct public IPv4";
     } else if (stun_ok && has_v6) {
-        summary = "IPv4 位于 NAT/CGNAT 后，已具备公网 IPv6";
+        nat_code = "dual_stack_nat";
+        summary = "IPv4 behind NAT/CGNAT, global IPv6 available";
     } else {
-        summary = "IPv4 位于 NAT/CGNAT 后（libtorrent 已启用 BEP 55 / UPnP / NAT-PMP）";
+        nat_code = "nat_cgnat";
+        summary = "IPv4 behind NAT/CGNAT (BEP 55 / UPnP / NAT-PMP enabled)";
     }
 
     return {
@@ -186,6 +192,7 @@ nlohmann::json diagnose_network() {
         {"stun_server", server_used},
         {"external_addr", ext_addr},
         {"rtt_ms", rtt},
+        {"nat_code", nat_code},
         {"nat_summary", summary},
     };
 }

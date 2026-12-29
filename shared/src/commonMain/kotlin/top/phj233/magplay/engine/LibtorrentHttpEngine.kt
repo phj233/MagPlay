@@ -20,6 +20,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import top.phj233.magplay.i18n.I18n
 import top.phj233.magplay.model.DownloadState
 import top.phj233.magplay.model.DownloadTask
 import top.phj233.magplay.model.EnginePerformanceConfig
@@ -96,7 +97,7 @@ class LibtorrentHttpEngine(
                     )
                     val parsed = json.decodeFromString<NativeStartResponse>(raw)
                     if (!parsed.ok || parsed.port <= 0) {
-                        error(parsed.error ?: "启动 libtorrent 引擎失败")
+                        error(parsed.error ?: I18n.strings.errEngineStartNativeFailed)
                     }
                     port = parsed.port
                     parsed.port
@@ -278,7 +279,7 @@ class LibtorrentHttpEngine(
         parsed.peers.entries.map { (addr, detail) ->
             PeerInfo(
                 address = addr,
-                clientName = detail.clientName?.takeIf { it.isNotBlank() } ?: "未知客户端",
+                clientName = detail.clientName?.takeIf { it.isNotBlank() } ?: I18n.strings.unknownClient,
                 connKind = detail.connKind.uppercase().ifBlank { "TCP" },
                 state = detail.state,
                 downloadedBytes = detail.counters.fetchedBytes,
@@ -300,7 +301,7 @@ class LibtorrentHttpEngine(
             header(HttpHeaders.Accept, "application/octet-stream")
         }
         if (!response.status.isSuccess()) {
-            error("读取分片位图失败 (${response.status.value})")
+            error(I18n.strings.errReadPieceMapFailed(response.status.value))
         }
         val bytes = response.readRawBytes()
         val total = response.headers["x-bitfield-len"]?.toIntOrNull()
@@ -319,16 +320,17 @@ class LibtorrentHttpEngine(
     override suspend fun probeTrackers(
         infoHash: String,
         trackers: List<String>,
-    ): Result<ReannounceReport> = runTrackerCommand(infoHash, trackers, TorrentBridge::probeTrackers)
+    ): Result<ReannounceReport> = runTrackerCommand(infoHash, trackers, isProbe = true, TorrentBridge::probeTrackers)
 
     override suspend fun reannounce(
         infoHash: String,
         trackers: List<String>,
-    ): Result<ReannounceReport> = runTrackerCommand(infoHash, trackers, TorrentBridge::reannounce)
+    ): Result<ReannounceReport> = runTrackerCommand(infoHash, trackers, isProbe = false, TorrentBridge::reannounce)
 
     private suspend fun runTrackerCommand(
         infoHash: String,
         trackers: List<String>,
+        isProbe: Boolean,
         invokeNative: (String) -> String,
     ): Result<ReannounceReport> = withContext(Dispatchers.Default) {
         runCatching {
@@ -339,14 +341,19 @@ class LibtorrentHttpEngine(
             val raw = invokeNative(json.encodeToString(request))
             val parsed = json.decodeFromString<NativeReannounceResponse>(raw)
             if (!parsed.ok) {
-                error(parsed.error ?: "Tracker 汇报失败")
+                error(parsed.error ?: I18n.strings.errTrackerReannounceFailed)
+            }
+            val localizedMessage = if (isProbe) {
+                I18n.strings.msgProbeCompleted(parsed.trackersSucceeded, parsed.trackersChecked)
+            } else {
+                I18n.strings.msgReannounceTriggered(parsed.trackersSucceeded, parsed.trackersChecked)
             }
             ReannounceReport(
                 infoHash = parsed.infoHash.ifBlank { infoHash },
                 peersFound = parsed.peersFound,
                 trackersChecked = parsed.trackersChecked,
                 trackersSucceeded = parsed.trackersSucceeded,
-                message = parsed.message,
+                message = localizedMessage,
                 details = parsed.details.map { detail ->
                     TrackerAnnounceStatus(
                         url = detail.url,
@@ -370,6 +377,21 @@ class LibtorrentHttpEngine(
             throw e
         } catch (_: Exception) {
             // 调试遥测上报失败不应影响播放主流程
+        }
+    }
+
+    override suspend fun syncAppSettings(settingsJson: String): String? {
+        val base = streamBaseUrl ?: return null
+        return try {
+            val response = httpClient.post("$base/debug/app_settings") {
+                contentType(ContentType.Application.Json)
+                setBody(settingsJson)
+            }
+            if (response.status.isSuccess()) response.bodyAsText() else null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
         }
     }
 
@@ -441,7 +463,7 @@ class LibtorrentHttpEngine(
     }
 
     private fun requireBaseUrl(): String =
-        streamBaseUrl ?: error("磁力引擎尚未启动")
+        streamBaseUrl ?: error(I18n.strings.errEngineNotStarted)
 
     private companion object {
         // 避免将上百条 Tracker 全部拼入 magnet URI，其余由会话默认列表与 reannounce 覆盖
@@ -453,7 +475,7 @@ class LibtorrentHttpEngine(
     private suspend fun HttpResponse.bodyOrThrow(): String {
         val text = bodyAsText()
         if (!status.isSuccess()) {
-            error("引擎请求失败 (${status.value}): $text")
+            error(I18n.strings.errEngineHttpFailed(status.value, text))
         }
         return text
     }

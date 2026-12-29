@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -14,8 +15,23 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import org.jetbrains.compose.resources.rememberResourceEnvironment
+import org.jetbrains.compose.resources.stringResource
+import top.phj233.magplay.generated.resources.Res
+import top.phj233.magplay.generated.resources.glass_preset_crystal
+import top.phj233.magplay.generated.resources.glass_preset_frost
+import top.phj233.magplay.generated.resources.glass_preset_thin
+import top.phj233.magplay.generated.resources.glass_stroke_medium
+import top.phj233.magplay.generated.resources.glass_stroke_none
+import top.phj233.magplay.generated.resources.glass_stroke_thick
+import top.phj233.magplay.generated.resources.glass_stroke_thin
+import top.phj233.magplay.i18n.AppLanguage
+import top.phj233.magplay.i18n.I18n
+import top.phj233.magplay.i18n.systemLanguageTag
 import top.phj233.magplay.model.GlassConfig
 import top.phj233.magplay.model.ThemeMode
+import top.phj233.magplay.ui.i18n.ProvideAppLocale
+import top.phj233.magplay.ui.i18n.loadCoreStrings
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.material.EdgeStroke
@@ -33,9 +49,20 @@ import top.yukonga.miuix.kmp.theme.ThemeController
 val LocalGlassConfig = compositionLocalOf { GlassConfig() }
 
 object GlassConfigPresets {
-    // 仅保留视觉差异明显的 3 组预设：官方 dialogGlass 与 popupViewGlass 完全重复，actionBarMask 为顶栏底层遮罩
-    val presetNames = listOf("纯透水晶", "超薄玻璃", "柔雾磨砂")
-    val strokeNames = listOf("无", "细", "中", "粗")
+    @Composable
+    fun presetNames(): List<String> = listOf(
+        stringResource(Res.string.glass_preset_crystal),
+        stringResource(Res.string.glass_preset_thin),
+        stringResource(Res.string.glass_preset_frost),
+    )
+
+    @Composable
+    fun strokeNames(): List<String> = listOf(
+        stringResource(Res.string.glass_stroke_none),
+        stringResource(Res.string.glass_stroke_thin),
+        stringResource(Res.string.glass_stroke_medium),
+        stringResource(Res.string.glass_stroke_thick),
+    )
 
     fun normalizePresetIndex(index: Int): Int = when (index) {
         1 -> 1
@@ -168,6 +195,7 @@ object MagPlayPalette {
 fun LiquidGlassTheme(
     themeMode: ThemeMode,
     glassConfig: GlassConfig,
+    language: AppLanguage = AppLanguage.SYSTEM,
     content: @Composable (isDark: Boolean) -> Unit,
 ) {
     val systemDark = isSystemInDarkTheme()
@@ -182,9 +210,20 @@ fun LiquidGlassTheme(
         ThemeMode.DARK -> ColorSchemeMode.Dark
     }
     val controller = remember(mode) { ThemeController(colorSchemeMode = mode) }
-    CompositionLocalProvider(LocalGlassConfig provides glassConfig) {
-        MiuixTheme(controller = controller) {
-            content(isDark)
+    LaunchedEffect(language) {
+        I18n.apply(language, systemLanguageTag())
+    }
+    ProvideAppLocale(language = language) {
+        val resourceEnv = rememberResourceEnvironment()
+        LaunchedEffect(resourceEnv) {
+            I18n.setCoreStrings(loadCoreStrings(resourceEnv))
+        }
+        CompositionLocalProvider(
+            LocalGlassConfig provides glassConfig,
+        ) {
+            MiuixTheme(controller = controller) {
+                content(isDark)
+            }
         }
     }
 }

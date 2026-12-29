@@ -24,6 +24,16 @@ import java.io.File
 import java.net.URI
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.delay
+import org.jetbrains.compose.resources.stringResource
+import top.phj233.magplay.generated.resources.Res
+import top.phj233.magplay.generated.resources.desktop_player_copied
+import top.phj233.magplay.generated.resources.desktop_player_copy_url
+import top.phj233.magplay.generated.resources.desktop_player_external_hint
+import top.phj233.magplay.generated.resources.desktop_player_last_position
+import top.phj233.magplay.generated.resources.desktop_player_launch_error
+import top.phj233.magplay.generated.resources.desktop_player_open_system
+import top.phj233.magplay.generated.resources.desktop_player_open_with
+import top.phj233.magplay.generated.resources.desktop_player_system_hint
 import top.phj233.magplay.model.PlayerConfig
 import top.phj233.magplay.ui.components.GlassGroup
 import top.phj233.magplay.util.FormatUtils
@@ -48,6 +58,7 @@ actual fun VideoPlayerSurface(
     modifier: Modifier,
 ) {
     val externalPlayer = remember { detectExternalPlayer() }
+    val launchErrorTpl = stringResource(Res.string.desktop_player_launch_error, "%1\$s")
     var launchError by remember(streamUrl) { mutableStateOf<String?>(null) }
     var copied by remember(streamUrl) { mutableStateOf(false) }
 
@@ -81,13 +92,20 @@ actual fun VideoPlayerSurface(
             val statusHint = buildString {
                 append(
                     if (externalPlayer != null) {
-                        "桌面端当前使用外部播放器（已检测到 ${externalPlayer.name}）"
+                        stringResource(Res.string.desktop_player_external_hint, externalPlayer.name)
                     } else {
-                        "桌面端当前通过系统默认播放器打开流媒体"
+                        stringResource(Res.string.desktop_player_system_hint)
                     },
                 )
                 if (initialPositionMs > 0L) {
-                    append(" · 上次播放至 ${FormatUtils.formatDuration(initialPositionMs)}")
+                    append(
+                        " | ${
+                            stringResource(
+                                Res.string.desktop_player_last_position,
+                                FormatUtils.formatDuration(initialPositionMs),
+                            )
+                        }",
+                    )
                 }
             }
             Text(
@@ -121,12 +139,18 @@ actual fun VideoPlayerSurface(
                             }
                             null
                         } catch (err: Exception) {
-                            "无法打开播放器：${err.message ?: err.javaClass.simpleName}"
+                            launchErrorTpl.replace("%1\$s", err.message ?: err.javaClass.simpleName)
                         }
                     },
                     modifier = Modifier.weight(1f),
                 ) {
-                    Text(if (externalPlayer != null) "使用 ${externalPlayer.name} 播放" else "系统打开")
+                    Text(
+                        if (externalPlayer != null) {
+                            stringResource(Res.string.desktop_player_open_with, externalPlayer.name)
+                        } else {
+                            stringResource(Res.string.desktop_player_open_system)
+                        },
+                    )
                 }
                 Button(
                     onClick = {
@@ -138,7 +162,13 @@ actual fun VideoPlayerSurface(
                     },
                     modifier = Modifier.weight(1f),
                 ) {
-                    Text(if (copied) "已复制地址" else "复制地址")
+                    Text(
+                        if (copied) {
+                            stringResource(Res.string.desktop_player_copied)
+                        } else {
+                            stringResource(Res.string.desktop_player_copy_url)
+                        },
+                    )
                 }
             }
             if (launchError != null) {

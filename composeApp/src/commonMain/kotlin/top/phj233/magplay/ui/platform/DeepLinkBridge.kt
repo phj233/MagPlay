@@ -3,6 +3,9 @@ package top.phj233.magplay.ui.platform
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import org.jetbrains.compose.resources.StringResource
+import top.phj233.magplay.generated.resources.Res
+import top.phj233.magplay.generated.resources.deep_link_invalid_notice
 import top.phj233.magplay.util.MagnetUriParser
 
 /**
@@ -12,8 +15,8 @@ object DeepLinkBridge {
     private val _pendingMagnet = MutableStateFlow<String?>(null)
     val pendingMagnet: StateFlow<String?> = _pendingMagnet.asStateFlow()
 
-    private val _pendingNotice = MutableStateFlow<String?>(null)
-    val pendingNotice: StateFlow<String?> = _pendingNotice.asStateFlow()
+    private val _pendingNoticeRes = MutableStateFlow<StringResource?>(null)
+    val pendingNoticeRes: StateFlow<StringResource?> = _pendingNoticeRes.asStateFlow()
 
     /**
      * 提交外部传入的 URI 或纯文本分享内容；自动提取首个有效的 magnet: 链接。
@@ -22,7 +25,7 @@ object DeepLinkBridge {
         val magnet = MagnetUriParser.extractFirstMagnetLink(rawText)
         if (magnet == null) {
             if (notifyIfInvalid) {
-                _pendingNotice.value = "未在分享内容中检测到有效的磁力链接"
+                _pendingNoticeRes.value = Res.string.deep_link_invalid_notice
             }
             return false
         }
@@ -39,9 +42,9 @@ object DeepLinkBridge {
         return current
     }
 
-    fun consumeNotice(): String? {
-        val current = _pendingNotice.value ?: return null
-        _pendingNotice.value = null
+    fun consumeNotice(): StringResource? {
+        val current = _pendingNoticeRes.value ?: return null
+        _pendingNoticeRes.value = null
         return current
     }
 }

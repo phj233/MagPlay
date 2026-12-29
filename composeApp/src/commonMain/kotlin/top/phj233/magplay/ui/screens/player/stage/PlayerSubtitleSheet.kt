@@ -12,6 +12,20 @@ import top.phj233.magplay.model.PlayerConfig
 import top.phj233.magplay.ui.player.MediaTrackInfo
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import org.jetbrains.compose.resources.stringResource
+import top.phj233.magplay.generated.resources.Res
+import top.phj233.magplay.generated.resources.player_subtitle_bg_summary
+import top.phj233.magplay.generated.resources.player_subtitle_bg_title
+import top.phj233.magplay.generated.resources.player_subtitle_disable_current
+import top.phj233.magplay.generated.resources.player_subtitle_disable_hide
+import top.phj233.magplay.generated.resources.player_subtitle_disable_title
+import top.phj233.magplay.generated.resources.player_subtitle_empty_hint
+import top.phj233.magplay.generated.resources.player_subtitle_ignore_ass_summary
+import top.phj233.magplay.generated.resources.player_subtitle_ignore_ass_title
+import top.phj233.magplay.generated.resources.player_subtitle_scale_title
+import top.phj233.magplay.generated.resources.player_subtitle_style_section
+import top.phj233.magplay.generated.resources.player_subtitle_tap_to_switch
+import top.phj233.magplay.generated.resources.player_subtitle_unsupported_hint
 
 /**
  * 字幕轨选择与中文字幕渲染样式调节内容（复用于全屏右侧面板与小窗暗色弹层）。
@@ -27,8 +41,8 @@ internal fun PlayerSubtitleContent(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         PlayerOverlayOptionRow(
-            title = "关闭字幕",
-            subtitle = if (isTextTrackDisabled) "当前已关闭" else "隐藏所有内嵌字幕",
+            title = stringResource(Res.string.player_subtitle_disable_title),
+            subtitle = if (isTextTrackDisabled) stringResource(Res.string.player_subtitle_disable_current) else stringResource(Res.string.player_subtitle_disable_hide),
             selected = isTextTrackDisabled,
             onClick = {
                 onSelectSubtitle(null)
@@ -37,7 +51,7 @@ internal fun PlayerSubtitleContent(
         )
         if (textTracks.isEmpty()) {
             Text(
-                text = "未检测到内嵌字幕轨（MKV 软字幕需等待索引加载完成）。",
+                text = stringResource(Res.string.player_subtitle_empty_hint),
                 style = MiuixTheme.textStyles.footnote2,
                 color = Color.White.copy(alpha = 0.62f),
                 modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
@@ -46,7 +60,7 @@ internal fun PlayerSubtitleContent(
             textTracks.forEach { track ->
                 PlayerOverlayOptionRow(
                     title = track.label,
-                    subtitle = if (track.isSupported) "点击切换" else "当前内核可能不完全支持此格式",
+                    subtitle = if (track.isSupported) stringResource(Res.string.player_subtitle_tap_to_switch) else stringResource(Res.string.player_subtitle_unsupported_hint),
                     selected = track.isSelected && !isTextTrackDisabled,
                     onClick = {
                         onSelectSubtitle(track)
@@ -57,29 +71,29 @@ internal fun PlayerSubtitleContent(
         }
 
         Text(
-            text = "字幕样式优化",
+            text = stringResource(Res.string.player_subtitle_style_section),
             style = MiuixTheme.textStyles.footnote1.copy(fontWeight = FontWeight.SemiBold),
             color = Color.White.copy(alpha = 0.65f),
             modifier = Modifier.padding(top = 6.dp, start = 2.dp),
         )
         PlayerOverlayToggleRow(
-            title = "忽略内嵌 ASS 异常样式",
-            subtitle = "强制系统 CJK 字体回退，避免中文方块或字号异常",
+            title = stringResource(Res.string.player_subtitle_ignore_ass_title),
+            subtitle = stringResource(Res.string.player_subtitle_ignore_ass_summary),
             checked = playerConfig.subtitleIgnoreEmbeddedStyles,
             onCheckedChange = { enabled ->
                 onUpdateConfig { it.copy(subtitleIgnoreEmbeddedStyles = enabled) }
             },
         )
         PlayerOverlayToggleRow(
-            title = "字幕半透明底衬",
-            subtitle = "在亮画面上增强中文字幕识别度",
+            title = stringResource(Res.string.player_subtitle_bg_title),
+            subtitle = stringResource(Res.string.player_subtitle_bg_summary),
             checked = playerConfig.subtitleShowBackground,
             onCheckedChange = { enabled ->
                 onUpdateConfig { it.copy(subtitleShowBackground = enabled) }
             },
         )
         PlayerOverlaySliderRow(
-            title = "字幕字号缩放",
+            title = stringResource(Res.string.player_subtitle_scale_title),
             valueText = "${playerConfig.subtitleScalePercent}%",
             value = playerConfig.subtitleScalePercent,
             valueRange = 70..160,

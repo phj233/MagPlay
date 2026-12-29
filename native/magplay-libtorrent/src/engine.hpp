@@ -125,6 +125,10 @@ public:
     EngineConfig current_config() const;
     void set_player_state(const nlohmann::json& state);
     nlohmann::json get_player_state() const;
+    void set_app_settings(const nlohmann::json& settings);
+    nlohmann::json get_app_settings() const;
+    void enqueue_settings_patch(const nlohmann::json& patch);
+    nlohmann::json drain_settings_patches();
     bool set_sequential_download(const std::string& id_or_hash, bool enabled);
     bool set_piece_priority_range(const std::string& id_or_hash, int start_piece, int end_piece, int priority);
     nlohmann::json get_torrent_trackers(const std::string& id_or_hash, bool* found);
@@ -166,6 +170,9 @@ private:
     EngineConfig config_;
     nlohmann::json player_state_ = nlohmann::json::object();
     std::chrono::steady_clock::time_point player_state_updated_{};
+    nlohmann::json app_settings_ = nlohmann::json::object();
+    std::chrono::steady_clock::time_point app_settings_updated_{};
+    nlohmann::json pending_settings_patches_ = nlohmann::json::array();
 
     // 为稳定兼容 LibtorrentHttpEngine 的整数 ID 或 info_hash 寻址
     std::unordered_map<std::string, int> hash_to_id_;

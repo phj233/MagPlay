@@ -8,12 +8,20 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.getString
 import top.phj233.magplay.data.HistoryRepository
 import top.phj233.magplay.data.IpGeoRepository
 import top.phj233.magplay.data.PlatformStorage
 import top.phj233.magplay.data.PlaybackProgressRepository
 import top.phj233.magplay.data.TrackerRepository
 import top.phj233.magplay.engine.TorrentEngine
+import top.phj233.magplay.generated.resources.Res
+import top.phj233.magplay.generated.resources.vm_add_download_failed
+import top.phj233.magplay.generated.resources.vm_added_to_queue
+import top.phj233.magplay.generated.resources.vm_engine_start_failed
+import top.phj233.magplay.generated.resources.vm_magnet_parse_failed
+import top.phj233.magplay.generated.resources.vm_reannounce_failed
+import top.phj233.magplay.generated.resources.vm_start_stream_failed
 import top.phj233.magplay.model.DownloadTask
 import top.phj233.magplay.model.MagnetInfo
 import top.phj233.magplay.model.PeerInfo
@@ -68,7 +76,8 @@ class MagnetViewModel(
         viewModelScope.launch {
             _uiState.update { it.copy(isParsing = true, error = null, reannounceReport = null) }
             sessionController.ensureReady().onFailure { err ->
-                _uiState.update { it.copy(isParsing = false, error = err.message ?: "引擎启动失败") }
+                val fallback = getString(Res.string.vm_engine_start_failed)
+                _uiState.update { it.copy(isParsing = false, error = err.message ?: fallback) }
                 return@launch
             }
 
@@ -86,7 +95,8 @@ class MagnetViewModel(
                     probeTrackersQuietly(info.infoHash, info.trackers)
                 }
                 .onFailure { err ->
-                    _uiState.update { it.copy(isParsing = false, error = err.message ?: "磁力链接解析失败") }
+                    val fallback = getString(Res.string.vm_magnet_parse_failed)
+                    _uiState.update { it.copy(isParsing = false, error = err.message ?: fallback) }
                 }
         }
     }
@@ -154,7 +164,8 @@ class MagnetViewModel(
 
         viewModelScope.launch {
             sessionController.ensureReady().onFailure { err ->
-                _uiState.update { it.copy(toastMessage = err.message ?: "引擎启动失败") }
+                val fallback = getString(Res.string.vm_engine_start_failed)
+                _uiState.update { it.copy(toastMessage = err.message ?: fallback) }
                 return@launch
             }
             engine.startStream(info.magnetLink, fileIndex, trackerRepository.enabledUrls())
@@ -186,10 +197,11 @@ class MagnetViewModel(
                 }
                 .onFailure { err ->
                     // 启动命令偶发竞态失败时仍放行挂载播放器（若任务已在引擎内可由 ExoPlayer 自动退避重试），避免无限转圈
+                    val fallback = getString(Res.string.vm_start_stream_failed)
                     _uiState.update { state ->
                         val cur = state.activeStream
                         state.copy(
-                            toastMessage = err.message ?: "启动边下边播失败",
+                            toastMessage = err.message ?: fallback,
                             activeStream = if (cur != null && cur.infoHash.equals(info.infoHash, ignoreCase = true) && cur.fileIndex == fileIndex) {
                                 cur.copy(isReady = true)
                             } else {
@@ -209,21 +221,26 @@ class MagnetViewModel(
     fun startDownload(info: MagnetInfo, fileIndex: Int? = null) {
         viewModelScope.launch {
             sessionController.ensureReady().onFailure { err ->
-                _uiState.update { it.copy(toastMessage = err.message ?: "引擎启动失败") }
+                val fallback = getString(Res.string.vm_engine_start_failed)
+                _uiState.update { it.copy(toastMessage = err.message ?: fallback) }
                 return@launch
             }
             val targets = if (fileIndex != null) listOf(fileIndex) else emptyList()
             engine.startDownload(info.magnetLink, targets, trackerRepository.enabledUrls())
                 .onSuccess { task ->
+                    val addedMsg = getString(Res.string.vm_added_to_queue)
                     _uiState.update {
                         it.copy(
                             managedHashes = it.managedHashes + task.infoHash.lowercase(),
-                            toastMessage = "已加入下载队列",
+                            toastMessage = addedMsg,
                         )
                     }
                     probeTrackersQuietly(task.infoHash, info.trackers)
                 }
-                .onFailure { err -> _uiState.update { it.copy(toastMessage = err.message ?: "添加下载失败") } }
+                .onFailure { err ->
+                    val fallback = getString(Res.string.vm_add_download_failed)
+                    _uiState.update { it.copy(toastMessage = err.message ?: fallback) }
+                }
         }
     }
 
@@ -243,10 +260,11 @@ class MagnetViewModel(
                     }
                 }
                 .onFailure { err ->
+                    val fallback = getString(Res.string.vm_reannounce_failed)
                     _uiState.update {
                         it.copy(
                             isReannouncing = false,
-                            toastMessage = err.message ?: "重新汇报 Tracker 失败",
+                            toastMessage = err.message ?: fallback,
                         )
                     }
                 }

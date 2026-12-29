@@ -33,6 +33,12 @@ import top.yukonga.miuix.kmp.icon.symbol.Pause
 import top.yukonga.miuix.kmp.icon.symbol.Play
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import org.jetbrains.compose.resources.stringResource
+import top.phj233.magplay.generated.resources.Res
+import top.phj233.magplay.generated.resources.player_fullscreen
+import top.phj233.magplay.generated.resources.player_pause
+import top.phj233.magplay.generated.resources.player_play
+import top.phj233.magplay.generated.resources.player_settings_content_desc
 
 /**
  * 紧凑型小窗播放控制层：
@@ -121,7 +127,7 @@ internal fun PlayerCompactControls(
                 ) {
                     Icon(
                         imageVector = MiuixIcons.Symbol.More.toImageVector(),
-                        contentDescription = "播放设置",
+                        contentDescription = stringResource(Res.string.player_settings_content_desc),
                         tint = Color.White,
                         modifier = Modifier.size(15.dp),
                     )
@@ -145,7 +151,7 @@ internal fun PlayerCompactControls(
                     } else {
                         MiuixIcons.Symbol.Play.toImageVector()
                     },
-                    contentDescription = if (snapshot.isPlaying) "暂停" else "播放",
+                    contentDescription = if (snapshot.isPlaying) stringResource(Res.string.player_pause) else stringResource(Res.string.player_play),
                     tint = Color.White,
                     modifier = Modifier.size(19.dp),
                 )
@@ -175,7 +181,7 @@ internal fun PlayerCompactControls(
                         } else {
                             MiuixIcons.Symbol.Play.toImageVector()
                         },
-                        contentDescription = if (snapshot.isPlaying) "暂停" else "播放",
+                        contentDescription = if (snapshot.isPlaying) stringResource(Res.string.player_pause) else stringResource(Res.string.player_play),
                         tint = Color.White,
                         modifier = Modifier.size(14.dp),
                     )
@@ -222,7 +228,7 @@ internal fun PlayerCompactControls(
             ) {
                 Icon(
                     imageVector = MiuixIcons.Symbol.FullScreen.toImageVector(),
-                    contentDescription = "全屏播放",
+                    contentDescription = stringResource(Res.string.player_fullscreen),
                     tint = Color.White,
                     modifier = Modifier.size(15.dp),
                 )

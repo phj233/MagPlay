@@ -31,6 +31,33 @@ import top.phj233.magplay.ui.components.SecondaryGlassButton
 import top.phj233.magplay.ui.theme.MagPlayPalette
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import org.jetbrains.compose.resources.stringResource
+import top.phj233.magplay.generated.resources.Res
+import top.phj233.magplay.generated.resources.downloads_state_error_fallback
+import top.phj233.magplay.generated.resources.engine_diag_badge_good
+import top.phj233.magplay.generated.resources.engine_diag_badge_limited
+import top.phj233.magplay.generated.resources.engine_diag_badge_on_demand
+import top.phj233.magplay.generated.resources.engine_diag_done
+import top.phj233.magplay.generated.resources.engine_diag_failed
+import top.phj233.magplay.generated.resources.engine_diag_intro
+import top.phj233.magplay.generated.resources.engine_diag_ipv4_label
+import top.phj233.magplay.generated.resources.engine_diag_ipv4_private_suffix
+import top.phj233.magplay.generated.resources.engine_diag_ipv4_unknown
+import top.phj233.magplay.generated.resources.engine_diag_ipv6_available
+import top.phj233.magplay.generated.resources.engine_diag_ipv6_label
+import top.phj233.magplay.generated.resources.engine_diag_ipv6_unavailable
+import top.phj233.magplay.generated.resources.engine_diag_rerun
+import top.phj233.magplay.generated.resources.engine_diag_result_label
+import top.phj233.magplay.generated.resources.engine_diag_running
+import top.phj233.magplay.generated.resources.engine_diag_section
+import top.phj233.magplay.generated.resources.engine_diag_start
+import top.phj233.magplay.generated.resources.engine_diag_stun_label
+import top.phj233.magplay.generated.resources.engine_diag_stun_timeout
+import top.phj233.magplay.generated.resources.nat_cgnat
+import top.phj233.magplay.generated.resources.nat_dual_stack
+import top.phj233.magplay.generated.resources.nat_ipv4_direct
+import top.phj233.magplay.generated.resources.nat_ipv6_only
+import top.phj233.magplay.generated.resources.nat_stun_timeout_no_ipv6
 
 @Serializable
 private data class NativeNetworkDiagDto(
@@ -42,6 +69,7 @@ private data class NativeNetworkDiagDto(
     @SerialName("stun_server") val stunServer: String = "",
     @SerialName("external_addr") val externalAddr: String = "",
     @SerialName("rtt_ms") val rttMs: Long = 0L,
+    @SerialName("nat_code") val natCode: String = "",
     @SerialName("nat_summary") val natSummary: String = "",
 )
 
@@ -60,14 +88,20 @@ internal fun EngineNetworkDiagSection(
     var isRunning by remember { mutableStateOf(false) }
     var report by remember { mutableStateOf<NetworkDiagReport?>(null) }
     var errorText by remember { mutableStateOf<String?>(null) }
+    val diagFailedTpl = stringResource(Res.string.engine_diag_failed, "%1\$s")
+    val errorFallback = stringResource(Res.string.downloads_state_error_fallback)
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         GlassSectionHeader(
-            title = "网络与 NAT 诊断",
+            title = stringResource(Res.string.engine_diag_section),
             trailing = {
                 val badge = report?.let {
-                    if (it.hasGlobalIpv6 || (it.stunOk && !it.isPrivateIpv4)) "可达性良好" else "受限/NAT"
-                } ?: "按需检测"
+                    if (it.hasGlobalIpv6 || (it.stunOk && !it.isPrivateIpv4)) {
+                        stringResource(Res.string.engine_diag_badge_good)
+                    } else {
+                        stringResource(Res.string.engine_diag_badge_limited)
+                    }
+                } ?: stringResource(Res.string.engine_diag_badge_on_demand)
                 val tint = report?.let {
                     if (it.hasGlobalIpv6 || (it.stunOk && !it.isPrivateIpv4)) {
                         MagPlayPalette.success(isDark)
@@ -86,14 +120,22 @@ internal fun EngineNetworkDiagSection(
                 val current = report
                 if (current == null) {
                     Text(
-                        text = errorText ?: "检测本机公网 IPv6、内网/CGNAT 状态与 STUN 外网映射地址，帮助判断冷门种子连不上是否源于网络环境。",
+                        text = errorText ?: stringResource(Res.string.engine_diag_intro),
                         style = MiuixTheme.textStyles.body2,
                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     )
                 } else {
+                    val localizedSummary = when (current.natCode) {
+                        "stun_timeout_no_ipv6" -> stringResource(Res.string.nat_stun_timeout_no_ipv6)
+                        "ipv6_only" -> stringResource(Res.string.nat_ipv6_only)
+                        "ipv4_direct" -> stringResource(Res.string.nat_ipv4_direct)
+                        "dual_stack_nat" -> stringResource(Res.string.nat_dual_stack)
+                        "nat_cgnat" -> stringResource(Res.string.nat_cgnat)
+                        else -> current.natSummary.ifBlank { stringResource(Res.string.engine_diag_done) }
+                    }
                     GlassKeyValueRow(
-                        label = "诊断结论",
-                        value = current.natSummary.ifBlank { "已完成" },
+                        label = stringResource(Res.string.engine_diag_result_label),
+                        value = localizedSummary,
                         valueColor = if (current.hasGlobalIpv6 || (current.stunOk && !current.isPrivateIpv4)) {
                             MagPlayPalette.success(isDark)
                         } else {
@@ -101,27 +143,32 @@ internal fun EngineNetworkDiagSection(
                         },
                     )
                     GlassKeyValueRow(
-                        label = "公网 IPv6",
-                        value = if (current.hasGlobalIpv6) "可用（${current.localIpv6}）" else "未检测到公网 IPv6",
+                        label = stringResource(Res.string.engine_diag_ipv6_label),
+                        value = if (current.hasGlobalIpv6) {
+                            stringResource(Res.string.engine_diag_ipv6_available, current.localIpv6)
+                        } else {
+                            stringResource(Res.string.engine_diag_ipv6_unavailable)
+                        },
                         valueColor = if (current.hasGlobalIpv6) MagPlayPalette.success(isDark) else MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     )
                     GlassKeyValueRow(
-                        label = "本地 IPv4",
-                        value = current.localIpv4.ifBlank { "未获取" } + if (current.isPrivateIpv4) "（内网/CGNAT）" else "",
+                        label = stringResource(Res.string.engine_diag_ipv4_label),
+                        value = current.localIpv4.ifBlank { stringResource(Res.string.engine_diag_ipv4_unknown) } +
+                            if (current.isPrivateIpv4) stringResource(Res.string.engine_diag_ipv4_private_suffix) else "",
                         valueColor = MiuixTheme.colorScheme.onBackground,
                     )
                     GlassKeyValueRow(
-                        label = "STUN 映射",
+                        label = stringResource(Res.string.engine_diag_stun_label),
                         value = if (current.stunOk) {
-                            "${current.externalAddr} · ${current.rttMs} ms"
+                            "${current.externalAddr} (${current.rttMs} ms)"
                         } else {
-                            "探测超时"
+                            stringResource(Res.string.engine_diag_stun_timeout)
                         },
                         valueColor = if (current.stunOk) accent else MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     )
                 }
                 SecondaryGlassButton(
-                    text = if (isRunning) "检测中…" else if (current == null) "开始网络诊断" else "重新检测",
+                    text = if (isRunning) stringResource(Res.string.engine_diag_running) else if (current == null) stringResource(Res.string.engine_diag_start) else stringResource(Res.string.engine_diag_rerun),
                     isDark = isDark,
                     enabled = !isRunning,
                     onClick = {
@@ -142,13 +189,14 @@ internal fun EngineNetworkDiagSection(
                                         stunServer = dto.stunServer,
                                         externalAddr = dto.externalAddr,
                                         rttMs = dto.rttMs,
+                                        natCode = dto.natCode,
                                         natSummary = dto.natSummary,
                                     )
                                 }
                             }
                             isRunning = false
                             res.onSuccess { report = it }
-                                .onFailure { errorText = "检测失败：${it.message ?: "未知错误"}" }
+                                .onFailure { errorText = diagFailedTpl.replace("%1\$s", it.message ?: errorFallback) }
                         }
                     },
                     modifier = Modifier.fillMaxWidth(),

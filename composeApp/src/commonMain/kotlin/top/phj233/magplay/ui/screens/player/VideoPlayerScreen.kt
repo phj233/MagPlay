@@ -49,6 +49,20 @@ import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Add
 import top.yukonga.miuix.kmp.symbol.toImageVector
+import org.jetbrains.compose.resources.stringResource
+import top.phj233.magplay.generated.resources.Res
+import top.phj233.magplay.generated.resources.player_audio_switched_toast
+import top.phj233.magplay.generated.resources.player_locked_hint
+import top.phj233.magplay.generated.resources.player_resumed_from
+import top.phj233.magplay.generated.resources.player_speed_switched_toast
+import top.phj233.magplay.generated.resources.player_stream_url_copied
+import top.phj233.magplay.generated.resources.player_subtitle_disabled_toast
+import top.phj233.magplay.generated.resources.player_subtitle_switched_toast
+import top.phj233.magplay.generated.resources.player_tab_episodes
+import top.phj233.magplay.generated.resources.player_tab_info
+import top.phj233.magplay.generated.resources.player_tab_peers
+import top.phj233.magplay.generated.resources.player_tab_trackers
+import top.phj233.magplay.generated.resources.player_unlocked_hint
 
 /**
  * 现代 Liquid Glass 边下边播页面：跟随全局外观，顶部为无常驻 UI 的可交互舞台（小窗紧凑 / 全屏 Bilibili+Animeko 布局），
@@ -97,6 +111,14 @@ fun VideoPlayerScreen(
     var lastSavedPosMs by remember(stream.infoHash, stream.fileIndex) { mutableLongStateOf(0L) }
     val latestSnapshot by rememberUpdatedState(snapshot)
     val currentOnSaveProgress by rememberUpdatedState(onSaveProgress)
+    val resumedFromTpl = stringResource(Res.string.player_resumed_from, "%1\$s")
+    val lockedHint = stringResource(Res.string.player_locked_hint)
+    val unlockedHint = stringResource(Res.string.player_unlocked_hint)
+    val streamUrlCopiedMsg = stringResource(Res.string.player_stream_url_copied)
+    val subtitleDisabledToast = stringResource(Res.string.player_subtitle_disabled_toast)
+    val subtitleSwitchedTpl = stringResource(Res.string.player_subtitle_switched_toast, "%1\$s")
+    val audioSwitchedTpl = stringResource(Res.string.player_audio_switched_toast, "%1\$s")
+    val speedSwitchedTpl = stringResource(Res.string.player_speed_switched_toast, "%1\$s")
 
     // 退出全屏时自动解除锁屏状态，避免回到小窗无法操作
     LaunchedEffect(isFullscreen) {
@@ -105,7 +127,7 @@ fun VideoPlayerScreen(
 
     LaunchedEffect(stream.infoHash, stream.fileIndex, stream.resumePositionMs) {
         if (stream.resumePositionMs > 0L) {
-            onNotify("已从 ${FormatUtils.formatDuration(stream.resumePositionMs)} 继续播放")
+            onNotify(resumedFromTpl.replace("%1\$s", FormatUtils.formatDuration(stream.resumePositionMs)))
         }
     }
 
@@ -137,12 +159,19 @@ fun VideoPlayerScreen(
     }
     val enabledTrackerCount = trackers.count { it.enabled }
     val livePeerCount = stream.task?.connectedPeers ?: stream.peers.size
-    val tabs = remember(hasSiblings) {
-        if (hasSiblings) {
-            listOf("信息", "节点", "Tracker", "选集")
-        } else {
-            listOf("信息", "节点", "Tracker")
-        }
+    val tabs = if (hasSiblings) {
+        listOf(
+            stringResource(Res.string.player_tab_info),
+            stringResource(Res.string.player_tab_peers),
+            stringResource(Res.string.player_tab_trackers),
+            stringResource(Res.string.player_tab_episodes),
+        )
+    } else {
+        listOf(
+            stringResource(Res.string.player_tab_info),
+            stringResource(Res.string.player_tab_peers),
+            stringResource(Res.string.player_tab_trackers),
+        )
     }
     val tabBadges = remember(hasSiblings, enabledTrackerCount, livePeerCount) {
         val peerBadge = livePeerCount.takeIf { it > 0 }
@@ -256,7 +285,7 @@ fun VideoPlayerScreen(
             },
             onToggleLock = {
                 isLocked = !isLocked
-                seekHint = if (isLocked) "已锁定屏幕" else "已解锁屏幕"
+                seekHint = if (isLocked) lockedHint else unlockedHint
             },
             onInteract = { interactionTick++ },
             onSeekHint = { seekHint = it },
@@ -307,7 +336,7 @@ fun VideoPlayerScreen(
                     onReannounce = { onReannounce(stream.infoHash) },
                     onCopyUrl = {
                         writeClipboard(stream.streamUrl)
-                        onNotify("已复制本地流媒体地址")
+                        onNotify(streamUrlCopiedMsg)
                     },
                     positionMs = snapshot.positionMs,
                     durationMs = snapshot.durationMs,
@@ -362,19 +391,19 @@ fun VideoPlayerScreen(
         onSelectSubtitle = { track ->
             if (track == null) {
                 controller?.disableTextTracks()
-                onNotify("已关闭字幕")
+                onNotify(subtitleDisabledToast)
             } else {
                 controller?.selectTextTrack(track)
-                onNotify("字幕已切换：${track.label}")
+                onNotify(subtitleSwitchedTpl.replace("%1\$s", track.label))
             }
         },
         onSelectAudio = { track ->
             controller?.selectAudioTrack(track)
-            onNotify("音轨已切换：${track.label}")
+            onNotify(audioSwitchedTpl.replace("%1\$s", track.label))
         },
         onSelectSpeed = { speed ->
             controller?.setSpeed(speed)
-            onNotify("倍速已切换为 ${speed}x")
+            onNotify(speedSwitchedTpl.replace("%1\$s", speed.toString()))
         },
         onSelectResizeMode = { mode ->
             controller?.setResizeMode(mode)

@@ -9,6 +9,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
 import java.io.File
+import org.jetbrains.compose.resources.stringResource
+import top.phj233.magplay.generated.resources.Res
+import top.phj233.magplay.generated.resources.picker_read_file_error
 
 @Composable
 actual fun rememberFolderPicker(onFolderSelected: (String) -> Unit): () -> Unit {
@@ -39,13 +42,14 @@ actual fun rememberFolderPicker(onFolderSelected: (String) -> Unit): () -> Unit 
 @Composable
 actual fun rememberTextFilePicker(onContentRead: (Result<String>) -> Unit): () -> Unit {
     val context = LocalContext.current
+    val readErrorText = stringResource(Res.string.picker_read_file_error)
     val launcher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
     ) { uri: Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult
         val result = runCatching {
             val stream = context.contentResolver.openInputStream(uri)
-                ?: error("无法读取所选文件")
+                ?: error(readErrorText)
             stream.bufferedReader(Charsets.UTF_8).use { it.readText() }
         }
         onContentRead(result)

@@ -65,5 +65,11 @@ interface TorrentEngine {
      */
     suspend fun reportPlayerState(stateJson: String) {}
 
+    /**
+     * 双向同步应用设置快照给内置 MCP 服务（`/debug/app_settings`），
+     * 返回服务端待应用的 patch JSON 数组字符串（无待办时返回 null）。
+     */
+    suspend fun syncAppSettings(settingsJson: String): String? = null
+
     fun streamUrlFor(idOrHash: String, fileIndex: Int): String
 }

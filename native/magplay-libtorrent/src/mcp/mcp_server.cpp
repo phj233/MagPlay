@@ -36,6 +36,7 @@ McpServer::McpServer(TorrentEngine& engine) : engine_(engine) {
     register_torrent_tools(tools_);
     register_streaming_tools(tools_);
     register_peers_trackers_tools(tools_);
+    register_settings_tools(tools_);
 }
 
 nlohmann::json McpServer::handle_rpc(const nlohmann::json& req) {
@@ -59,7 +60,7 @@ nlohmann::json McpServer::handle_rpc(const nlohmann::json& req) {
                 }},
                 {"serverInfo", {
                     {"name", "magplay-mcp"},
-                    {"version", "0.6.0"}
+                    {"version", "0.7.0"}
                 }}
             }}
         };
@@ -118,7 +119,7 @@ void McpServer::mount(httplib::Server& server) {
         for (const auto& t : tools_) names.push_back(t.name);
         const nlohmann::json info = {
             {"name", "magplay-mcp"},
-            {"version", "0.6.0"},
+            {"version", "0.7.0"},
             {"protocol", "2025-03-26"},
             {"transport", "streamable-http"},
             {"endpoint", "http://127.0.0.1:" + std::to_string(engine_.port()) + "/mcp"},
@@ -185,6 +186,30 @@ void McpServer::mount(httplib::Server& server) {
                 engine_.set_player_state(j);
                 res.status = 200;
                 res.set_content(R"({"ok":true})", "application/json; charset=utf-8");
+                return;
+            }
+        } catch (...) {
+        }
+        res.status = 400;
+        res.set_content(R"({"ok":false})", "application/json; charset=utf-8");
+    });
+
+    // Receive app settings snapshots from UI and return queued patches from MCP tools (loopback only)
+    server.Post("/debug/app_settings", [this](const httplib::Request& req, httplib::Response& res) {
+        if (!is_allowed_origin(req)) {
+            res.status = 403;
+            return;
+        }
+        try {
+            auto j = nlohmann::json::parse(req.body);
+            if (j.is_object()) {
+                engine_.set_app_settings(j);
+                const nlohmann::json resp = {
+                    {"ok", true},
+                    {"pending_patches", engine_.drain_settings_patches()}
+                };
+                res.status = 200;
+                res.set_content(resp.dump(), "application/json; charset=utf-8");
                 return;
             }
         } catch (...) {

@@ -39,6 +39,9 @@ import top.yukonga.miuix.kmp.icon.symbol.Close1
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
+import org.jetbrains.compose.resources.stringResource
+import top.phj233.magplay.generated.resources.Res
+import top.phj233.magplay.generated.resources.common_close
 
 /**
  * 全屏播放器右侧滑入式轻量暗色毛玻璃侧边面板（参考 Bilibili / Animeko）：
@@ -112,7 +115,7 @@ internal fun PlayerSidePanel(
                     ) {
                         Icon(
                             imageVector = MiuixIcons.Symbol.Close1.toImageVector(),
-                            contentDescription = "关闭",
+                            contentDescription = stringResource(Res.string.common_close),
                             tint = Color.White,
                             modifier = Modifier.size(14.dp),
                         )

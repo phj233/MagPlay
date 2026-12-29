@@ -22,6 +22,18 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import org.jetbrains.compose.resources.stringResource
+import top.phj233.magplay.generated.resources.Res
+import top.phj233.magplay.generated.resources.tracker_add_confirm_default
+import top.phj233.magplay.generated.resources.tracker_add_input_label
+import top.phj233.magplay.generated.resources.tracker_add_sheet_title
+import top.phj233.magplay.generated.resources.tracker_delete_content_desc
+import top.phj233.magplay.generated.resources.tracker_status_disabled
+import top.phj233.magplay.generated.resources.tracker_status_failed
+import top.phj233.magplay.generated.resources.tracker_status_pending
+import top.phj233.magplay.generated.resources.tracker_status_working
+import top.phj233.magplay.generated.resources.tracker_summary_counts_base
+import top.phj233.magplay.generated.resources.tracker_summary_counts_with_pending
 import top.phj233.magplay.model.TrackerEntry
 import top.phj233.magplay.model.TrackerStatus
 import top.phj233.magplay.ui.theme.MagPlayPalette
@@ -38,6 +50,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 /**
  * 汇总已启用 Tracker 的最近一次汇报状态文案，无检测记录时返回默认说明。
  */
+@Composable
 fun formatTrackerSummarySubtitle(
     trackers: List<TrackerEntry>,
     defaultText: String,
@@ -47,15 +60,10 @@ fun formatTrackerSummarySubtitle(
     val failed = enabled.count { it.status == TrackerStatus.FAILED }
     if (working + failed == 0) return defaultText
     val unknown = enabled.size - working - failed
-    return buildString {
-        append("工作中 ")
-        append(working)
-        append(" · 不可用 ")
-        append(failed)
-        if (unknown > 0) {
-            append(" · 待检 ")
-            append(unknown)
-        }
+    return if (unknown > 0) {
+        stringResource(Res.string.tracker_summary_counts_with_pending, working, failed, unknown)
+    } else {
+        stringResource(Res.string.tracker_summary_counts_base, working, failed)
     }
 }
 
@@ -73,15 +81,15 @@ fun TrackerRow(
 ) {
     val mutedColor = MiuixTheme.colorScheme.onSurfaceVariantSummary
     val (statusColor, statusText) = when {
-        !entry.enabled -> mutedColor.copy(alpha = 0.65f) to "已停用"
+        !entry.enabled -> mutedColor.copy(alpha = 0.65f) to stringResource(Res.string.tracker_status_disabled)
         entry.status == TrackerStatus.WORKING -> {
-            MagPlayPalette.success(isDark) to "工作中 · 发现 ${entry.lastPeers} 节点"
+            MagPlayPalette.success(isDark) to stringResource(Res.string.tracker_status_working, entry.lastPeers)
         }
         entry.status == TrackerStatus.FAILED -> {
-            val detail = entry.lastError?.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()
-            MiuixTheme.colorScheme.error to "不可用$detail"
+            val detail = entry.lastError?.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()
+            MiuixTheme.colorScheme.error to "${stringResource(Res.string.tracker_status_failed)}$detail"
         }
-        else -> mutedColor to "待检测（解析或播放时自动更新）"
+        else -> mutedColor to stringResource(Res.string.tracker_status_pending)
     }
 
     Row(
@@ -139,7 +147,7 @@ fun TrackerRow(
         ) {
             Icon(
                 imageVector = MiuixIcons.Symbol.Delete.toImageVector(),
-                contentDescription = "删除 Tracker",
+                contentDescription = stringResource(Res.string.tracker_delete_content_desc),
                 tint = MiuixTheme.colorScheme.error,
                 modifier = Modifier.size(18.dp),
             )
@@ -155,8 +163,8 @@ fun AddTrackersSheet(
     show: Boolean,
     isDark: Boolean,
     backdrop: Backdrop,
-    title: String = "添加自定义 Tracker",
-    confirmText: String = "添加并保存",
+    title: String = stringResource(Res.string.tracker_add_sheet_title),
+    confirmText: String = stringResource(Res.string.tracker_add_confirm_default),
     confirmIcon: ImageVector? = null,
     onDismiss: () -> Unit,
     onConfirm: (String) -> Unit,
@@ -176,7 +184,7 @@ fun AddTrackersSheet(
         ) {
             TranslucentGlassInput(
                 state = trackerState,
-                label = "每行一个 udp:// 或 http(s):// 地址",
+                label = stringResource(Res.string.tracker_add_input_label),
                 isDark = isDark,
                 lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 3, maxHeightInLines = 6),
             )

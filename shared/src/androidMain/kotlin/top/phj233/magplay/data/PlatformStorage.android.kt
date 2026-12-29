@@ -3,6 +3,7 @@ package top.phj233.magplay.data
 import android.content.Context
 import android.os.Environment
 import java.io.File
+import top.phj233.magplay.i18n.I18n
 
 actual object PlatformStorage {
     private lateinit var appContext: Context
@@ -128,8 +129,8 @@ actual object PlatformStorage {
         return if (failed.isEmpty()) {
             Result.success(deleted)
         } else {
-            val sample = failed.distinct().take(2).joinToString("、")
-            Result.failure(IllegalStateException("仍有 ${failed.size} 个文件未能删除（$sample）"))
+            val sample = failed.distinct().take(2).joinToString(", ")
+            Result.failure(IllegalStateException(I18n.strings.errDeleteFilesRemain(failed.size, sample)))
         }
     }
 

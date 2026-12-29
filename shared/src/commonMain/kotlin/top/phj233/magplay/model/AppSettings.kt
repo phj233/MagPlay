@@ -1,6 +1,7 @@
 package top.phj233.magplay.model
 
 import kotlinx.serialization.Serializable
+import top.phj233.magplay.i18n.AppLanguage
 
 @Serializable
 enum class ThemeMode {
@@ -40,6 +41,7 @@ data class GlassConfig(
 data class AppSettings(
     val downloadDirectory: String = "",
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val language: AppLanguage = AppLanguage.SYSTEM,
     val autoDetectClipboard: Boolean = true,
     val enableDht: Boolean = true,
     /** 是否按周期在后台自动拉取订阅的公共 TrackerList */

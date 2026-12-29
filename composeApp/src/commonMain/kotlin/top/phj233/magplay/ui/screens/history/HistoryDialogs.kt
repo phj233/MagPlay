@@ -25,6 +25,24 @@ import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.glass.GlassBottomSheet
 import top.yukonga.miuix.kmp.glass.GlassDialog
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import org.jetbrains.compose.resources.stringResource
+import top.phj233.magplay.generated.resources.Res
+import top.phj233.magplay.generated.resources.common_save
+import top.phj233.magplay.generated.resources.history_add_sheet_title
+import top.phj233.magplay.generated.resources.history_delete_dialog_summary
+import top.phj233.magplay.generated.resources.history_delete_dialog_title
+import top.phj233.magplay.generated.resources.history_delete_files_summary
+import top.phj233.magplay.generated.resources.history_delete_files_title
+import top.phj233.magplay.generated.resources.history_delete_record_and_files
+import top.phj233.magplay.generated.resources.history_delete_record_only
+import top.phj233.magplay.generated.resources.history_edit_dialog_title
+import top.phj233.magplay.generated.resources.history_error_invalid_link
+import top.phj233.magplay.generated.resources.history_field_magnet_placeholder
+import top.phj233.magplay.generated.resources.history_field_note
+import top.phj233.magplay.generated.resources.history_field_note_optional
+import top.phj233.magplay.generated.resources.history_field_title
+import top.phj233.magplay.generated.resources.history_field_title_optional
+import top.phj233.magplay.generated.resources.history_save_record
 
 @Composable
 internal fun AddHistorySheet(
@@ -38,11 +56,12 @@ internal fun AddHistorySheet(
     val linkState = rememberTextFieldState()
     val noteState = rememberTextFieldState()
     var err by remember { mutableStateOf<String?>(null) }
+    val invalidLinkErr = stringResource(Res.string.history_error_invalid_link)
 
     GlassBottomSheet(
         show = show,
         backdrop = backdrop,
-        title = "新增磁力记录",
+        title = stringResource(Res.string.history_add_sheet_title),
         onDismissRequest = onDismiss,
     ) {
         Column(
@@ -51,14 +70,14 @@ internal fun AddHistorySheet(
                 .padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            TranslucentGlassInput(state = titleState, label = "自定义标题（可选）", isDark = isDark)
+            TranslucentGlassInput(state = titleState, label = stringResource(Res.string.history_field_title_optional), isDark = isDark)
             TranslucentGlassInput(
                 state = linkState,
-                label = "磁力链接 magnet:?...",
+                label = stringResource(Res.string.history_field_magnet_placeholder),
                 isDark = isDark,
                 lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 1, maxHeightInLines = 3),
             )
-            TranslucentGlassInput(state = noteState, label = "备注（可选）", isDark = isDark)
+            TranslucentGlassInput(state = noteState, label = stringResource(Res.string.history_field_note_optional), isDark = isDark)
             if (err != null) {
                 Text(
                     text = err.orEmpty(),
@@ -68,7 +87,7 @@ internal fun AddHistorySheet(
             }
             GlassDialogActionRow(
                 isDark = isDark,
-                confirmText = "保存记录",
+                confirmText = stringResource(Res.string.history_save_record),
                 onDismiss = onDismiss,
                 onConfirm = {
                     onSave(
@@ -77,7 +96,7 @@ internal fun AddHistorySheet(
                         noteState.text.toString(),
                     )
                         .onSuccess { onDismiss() }
-                        .onFailure { err = it.message ?: "链接无效" }
+                        .onFailure { err = it.message ?: invalidLinkErr }
                 },
             )
         }
@@ -98,15 +117,15 @@ internal fun EditHistoryDialog(
     GlassDialog(
         show = true,
         backdrop = backdrop,
-        title = "编辑历史记录",
+        title = stringResource(Res.string.history_edit_dialog_title),
         onDismissRequest = onDismiss,
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            TranslucentGlassInput(state = titleState, label = "标题", isDark = isDark)
-            TranslucentGlassInput(state = noteState, label = "备注", isDark = isDark)
+            TranslucentGlassInput(state = titleState, label = stringResource(Res.string.history_field_title), isDark = isDark)
+            TranslucentGlassInput(state = noteState, label = stringResource(Res.string.history_field_note), isDark = isDark)
             GlassDialogActionRow(
                 isDark = isDark,
-                confirmText = "保存",
+                confirmText = stringResource(Res.string.common_save),
                 confirmWeight = 1f,
                 onDismiss = onDismiss,
                 onConfirm = {
@@ -130,8 +149,8 @@ internal fun DeleteHistoryDialog(
     GlassDialog(
         show = true,
         backdrop = backdrop,
-        title = "删除记录",
-        summary = "确定从解析历史中移除「${entry.title}」吗？",
+        title = stringResource(Res.string.history_delete_dialog_title),
+        summary = stringResource(Res.string.history_delete_dialog_summary, entry.title),
         onDismissRequest = onDismiss,
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -142,12 +161,12 @@ internal fun DeleteHistoryDialog(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "同步删除本地下载文件",
+                        text = stringResource(Res.string.history_delete_files_title),
                         style = MiuixTheme.textStyles.body2.copy(fontWeight = FontWeight.Medium),
                         color = MiuixTheme.colorScheme.onBackground,
                     )
                     Text(
-                        text = "仅对引擎当前托管的任务生效",
+                        text = stringResource(Res.string.history_delete_files_summary),
                         style = MiuixTheme.textStyles.footnote2,
                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     )
@@ -159,7 +178,7 @@ internal fun DeleteHistoryDialog(
             }
             GlassDialogActionRow(
                 isDark = isDark,
-                confirmText = if (alsoDeleteFiles) "删除记录与文件" else "仅删除记录",
+                confirmText = if (alsoDeleteFiles) stringResource(Res.string.history_delete_record_and_files) else stringResource(Res.string.history_delete_record_only),
                 confirmWeight = 1.2f,
                 onDismiss = onDismiss,
                 onConfirm = {

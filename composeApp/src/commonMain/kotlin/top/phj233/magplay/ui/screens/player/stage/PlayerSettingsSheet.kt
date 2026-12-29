@@ -14,6 +14,21 @@ import top.phj233.magplay.model.PlayerConfig
 import top.phj233.magplay.ui.player.PlayerResizeMode
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import org.jetbrains.compose.resources.stringResource
+import top.phj233.magplay.generated.resources.Res
+import top.phj233.magplay.generated.resources.player_aspect_ratio
+import top.phj233.magplay.generated.resources.player_gestures_and_preview
+import top.phj233.magplay.generated.resources.player_opt_auto_hide
+import top.phj233.magplay.generated.resources.player_opt_double_tap_seek
+import top.phj233.magplay.generated.resources.player_opt_horizontal_seek
+import top.phj233.magplay.generated.resources.player_opt_seek_preview
+import top.phj233.magplay.generated.resources.player_opt_seek_sensitivity
+import top.phj233.magplay.generated.resources.player_opt_subtitle_row_count
+import top.phj233.magplay.generated.resources.player_opt_subtitle_row_off
+import top.phj233.magplay.generated.resources.player_opt_subtitle_row_title
+import top.phj233.magplay.generated.resources.player_opt_vertical_gestures
+import top.phj233.magplay.generated.resources.player_sec_per_screen
+import top.phj233.magplay.generated.resources.player_seconds
 
 /**
  * 播放器快捷设置内容（画面比例、手势、缩略图预览与字幕跳转）。
@@ -30,7 +45,7 @@ internal fun PlayerSettingsContent(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
-            text = "画面比例",
+            text = stringResource(Res.string.player_aspect_ratio),
             style = MiuixTheme.textStyles.footnote1.copy(fontWeight = FontWeight.SemiBold),
             color = Color.White.copy(alpha = 0.65f),
             modifier = Modifier.padding(start = 2.dp),
@@ -41,7 +56,7 @@ internal fun PlayerSettingsContent(
         ) {
             PlayerResizeMode.entries.forEach { mode ->
                 PlayerOverlayPill(
-                    text = mode.label,
+                    text = mode.label(),
                     highlighted = resizeMode == mode,
                     onClick = { onSelectResizeMode(mode) },
                     modifier = Modifier.weight(1f),
@@ -50,58 +65,58 @@ internal fun PlayerSettingsContent(
         }
 
         Text(
-            text = "手势与预览",
+            text = stringResource(Res.string.player_gestures_and_preview),
             style = MiuixTheme.textStyles.footnote1.copy(fontWeight = FontWeight.SemiBold),
             color = Color.White.copy(alpha = 0.65f),
             modifier = Modifier.padding(top = 6.dp, start = 2.dp),
         )
         PlayerOverlayToggleRow(
-            title = "水平滑动调整进度",
+            title = stringResource(Res.string.player_opt_horizontal_seek),
             checked = playerConfig.enableHorizontalSeekGesture,
             onCheckedChange = { enabled ->
                 onUpdateConfig { it.copy(enableHorizontalSeekGesture = enabled) }
             },
         )
         PlayerOverlayToggleRow(
-            title = "垂直滑调亮度与音量",
+            title = stringResource(Res.string.player_opt_vertical_gestures),
             checked = playerConfig.enableVerticalGestures,
             onCheckedChange = { enabled ->
                 onUpdateConfig { it.copy(enableVerticalGestures = enabled) }
             },
         )
         PlayerOverlayToggleRow(
-            title = "进度条缩略图预览",
+            title = stringResource(Res.string.player_opt_seek_preview),
             checked = playerConfig.enableSeekPreviewThumbnail,
             onCheckedChange = { enabled ->
                 onUpdateConfig { it.copy(enableSeekPreviewThumbnail = enabled) }
             },
         )
         PlayerOverlaySliderRow(
-            title = "控制栏自动隐藏",
-            valueText = "${playerConfig.autoHideDelaySec} 秒",
+            title = stringResource(Res.string.player_opt_auto_hide),
+            valueText = stringResource(Res.string.player_seconds, playerConfig.autoHideDelaySec),
             value = playerConfig.autoHideDelaySec,
             valueRange = 2..10,
             onValueChange = { sec -> onUpdateConfig { it.copy(autoHideDelaySec = sec) } },
         )
         PlayerOverlaySliderRow(
-            title = "横滑灵敏度",
-            valueText = "${playerConfig.horizontalSeekSecondsPerScreen} 秒/屏",
+            title = stringResource(Res.string.player_opt_seek_sensitivity),
+            valueText = stringResource(Res.string.player_sec_per_screen, playerConfig.horizontalSeekSecondsPerScreen),
             value = playerConfig.horizontalSeekSecondsPerScreen,
             valueRange = 30..300,
             step = 15,
             onValueChange = { sec -> onUpdateConfig { it.copy(horizontalSeekSecondsPerScreen = sec) } },
         )
         PlayerOverlaySliderRow(
-            title = "双击快进 / 快退",
-            valueText = "${playerConfig.doubleTapSeekSec} 秒",
+            title = stringResource(Res.string.player_opt_double_tap_seek),
+            valueText = stringResource(Res.string.player_seconds, playerConfig.doubleTapSeekSec),
             value = playerConfig.doubleTapSeekSec,
             valueRange = 5..30,
             step = 5,
             onValueChange = { sec -> onUpdateConfig { it.copy(doubleTapSeekSec = sec) } },
         )
         PlayerOverlayOptionRow(
-            title = "字幕轨与中文样式",
-            subtitle = if (isTextTrackDisabled) "字幕已关闭" else "已检测到 $subtitleCount 条内嵌字幕",
+            title = stringResource(Res.string.player_opt_subtitle_row_title),
+            subtitle = if (isTextTrackDisabled) stringResource(Res.string.player_opt_subtitle_row_off) else stringResource(Res.string.player_opt_subtitle_row_count, subtitleCount),
             selected = false,
             onClick = onOpenSubtitles,
         )

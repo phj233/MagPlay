@@ -31,6 +31,28 @@ import top.yukonga.miuix.kmp.icon.symbol.Settings
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.symbol.toImageVector
+import org.jetbrains.compose.resources.stringResource
+import top.phj233.magplay.generated.resources.Res
+import top.phj233.magplay.generated.resources.tracker_action_export_summary
+import top.phj233.magplay.generated.resources.tracker_action_export_title
+import top.phj233.magplay.generated.resources.tracker_action_file_summary
+import top.phj233.magplay.generated.resources.tracker_action_file_title
+import top.phj233.magplay.generated.resources.tracker_action_reset_summary
+import top.phj233.magplay.generated.resources.tracker_action_reset_title
+import top.phj233.magplay.generated.resources.tracker_action_sub_off_summary
+import top.phj233.magplay.generated.resources.tracker_action_sub_on_summary
+import top.phj233.magplay.generated.resources.tracker_action_sub_title
+import top.phj233.magplay.generated.resources.tracker_action_sync_summary
+import top.phj233.magplay.generated.resources.tracker_action_sync_title
+import top.phj233.magplay.generated.resources.tracker_action_url_summary
+import top.phj233.magplay.generated.resources.tracker_action_url_title
+import top.phj233.magplay.generated.resources.tracker_actions_sheet_title
+import top.phj233.magplay.generated.resources.tracker_sub_confirm
+import top.phj233.magplay.generated.resources.tracker_sub_sheet_title
+import top.phj233.magplay.generated.resources.tracker_sub_switch_summary
+import top.phj233.magplay.generated.resources.tracker_sub_switch_title
+import top.phj233.magplay.generated.resources.tracker_url_confirm
+import top.phj233.magplay.generated.resources.tracker_url_sheet_title
 
 /**
  * Tracker 管理操作抽屉（同步、本地导入、URL 导入、导出复制、恢复默认）。
@@ -56,7 +78,7 @@ internal fun TrackerActionsSheet(
     GlassBottomSheet(
         show = show,
         backdrop = backdrop,
-        title = "TrackerList 操作",
+        title = stringResource(Res.string.tracker_actions_sheet_title),
         onDismissRequest = onDismiss,
     ) {
         Column(
@@ -65,8 +87,8 @@ internal fun TrackerActionsSheet(
                 .padding(bottom = 24.dp),
         ) {
             ArrowPreference(
-                title = "同步公共推荐列表",
-                summary = "拉取 XIU2 TrackersList best.txt",
+                title = stringResource(Res.string.tracker_action_sync_title),
+                summary = stringResource(Res.string.tracker_action_sync_summary),
                 startAction = {
                     PreferenceIcon(
                         icon = MiuixIcons.Symbol.Refresh.toImageVector(),
@@ -80,8 +102,8 @@ internal fun TrackerActionsSheet(
                 },
             )
             ArrowPreference(
-                title = "从本地文件导入",
-                summary = "选择 .txt 或 .list 文本文件",
+                title = stringResource(Res.string.tracker_action_file_title),
+                summary = stringResource(Res.string.tracker_action_file_summary),
                 startAction = {
                     PreferenceIcon(
                         icon = MiuixIcons.Symbol.Import.toImageVector(),
@@ -95,8 +117,8 @@ internal fun TrackerActionsSheet(
                 },
             )
             ArrowPreference(
-                title = "从 URL 导入",
-                summary = "支持任意纯文本 TrackerList 订阅链接",
+                title = stringResource(Res.string.tracker_action_url_title),
+                summary = stringResource(Res.string.tracker_action_url_summary),
                 startAction = {
                     PreferenceIcon(
                         icon = MiuixIcons.Symbol.Link.toImageVector(),
@@ -110,8 +132,8 @@ internal fun TrackerActionsSheet(
                 },
             )
             ArrowPreference(
-                title = "自动订阅更新",
-                summary = if (autoUpdateEnabled) "已开启 · 每 24 小时后台静默同步" else "未开启 · 点击配置订阅 URL",
+                title = stringResource(Res.string.tracker_action_sub_title),
+                summary = if (autoUpdateEnabled) stringResource(Res.string.tracker_action_sub_on_summary) else stringResource(Res.string.tracker_action_sub_off_summary),
                 startAction = {
                     PreferenceIcon(
                         icon = MiuixIcons.Symbol.Settings.toImageVector(),
@@ -125,8 +147,8 @@ internal fun TrackerActionsSheet(
                 },
             )
             ArrowPreference(
-                title = "导出并复制全部",
-                summary = "复制 $trackerCount 条到系统剪贴板",
+                title = stringResource(Res.string.tracker_action_export_title),
+                summary = stringResource(Res.string.tracker_action_export_summary, trackerCount),
                 startAction = {
                     PreferenceIcon(
                         icon = MiuixIcons.Symbol.Copy.toImageVector(),
@@ -140,8 +162,8 @@ internal fun TrackerActionsSheet(
                 },
             )
             ArrowPreference(
-                title = "恢复默认列表",
-                summary = "重置为内置公共 Tracker",
+                title = stringResource(Res.string.tracker_action_reset_title),
+                summary = stringResource(Res.string.tracker_action_reset_summary),
                 startAction = {
                     PreferenceIcon(
                         icon = MiuixIcons.Symbol.Reset.toImageVector(),
@@ -175,7 +197,7 @@ internal fun ImportTrackerUrlSheet(
     GlassBottomSheet(
         show = show,
         backdrop = backdrop,
-        title = "从 URL 导入 TrackerList",
+        title = stringResource(Res.string.tracker_url_sheet_title),
         onDismissRequest = onDismiss,
     ) {
         Column(
@@ -191,7 +213,7 @@ internal fun ImportTrackerUrlSheet(
             )
             GlassDialogActionRow(
                 isDark = isDark,
-                confirmText = "下载并持久化",
+                confirmText = stringResource(Res.string.tracker_url_confirm),
                 onDismiss = onDismiss,
                 onConfirm = {
                     onImport(urlState.text.toString())
@@ -222,7 +244,7 @@ internal fun TrackerSubscriptionSheet(
     GlassBottomSheet(
         show = show,
         backdrop = backdrop,
-        title = "自动订阅更新",
+        title = stringResource(Res.string.tracker_sub_sheet_title),
         onDismissRequest = onDismiss,
     ) {
         Column(
@@ -232,8 +254,8 @@ internal fun TrackerSubscriptionSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             SwitchPreference(
-                title = "启动时自动更新",
-                summary = "每 24 小时后台拉取并合并去重公共 Tracker",
+                title = stringResource(Res.string.tracker_sub_switch_title),
+                summary = stringResource(Res.string.tracker_sub_switch_summary),
                 checked = enabled,
                 onCheckedChange = { enabled = it },
             )
@@ -244,7 +266,7 @@ internal fun TrackerSubscriptionSheet(
             )
             GlassDialogActionRow(
                 isDark = isDark,
-                confirmText = "保存并同步",
+                confirmText = stringResource(Res.string.tracker_sub_confirm),
                 onDismiss = onDismiss,
                 onConfirm = {
                     onSave(enabled, urlState.text.toString(), true)

@@ -16,6 +16,13 @@ import top.phj233.magplay.ui.player.PlayerResizeMode
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.glass.GlassBottomSheet
 import top.yukonga.miuix.kmp.material.GlassMaterials
+import org.jetbrains.compose.resources.stringResource
+import top.phj233.magplay.generated.resources.Res
+import top.phj233.magplay.generated.resources.player_sheet_audio
+import top.phj233.magplay.generated.resources.player_sheet_episodes
+import top.phj233.magplay.generated.resources.player_sheet_settings
+import top.phj233.magplay.generated.resources.player_sheet_speed
+import top.phj233.magplay.generated.resources.player_sheet_subtitles
 
 internal enum class PlayerSheetType {
     NONE,
@@ -54,11 +61,11 @@ internal fun PlayerControlSheetHost(
     onUpdateConfig: ((PlayerConfig) -> PlayerConfig) -> Unit,
 ) {
     val panelTitle = when (activeSheet) {
-        PlayerSheetType.SUBTITLES -> "字幕与中文显示"
-        PlayerSheetType.AUDIO -> "选择音轨"
-        PlayerSheetType.SPEED -> "播放倍速"
-        PlayerSheetType.EPISODES -> "切换选集"
-        PlayerSheetType.SETTINGS -> "播放与手势设置"
+        PlayerSheetType.SUBTITLES -> stringResource(Res.string.player_sheet_subtitles)
+        PlayerSheetType.AUDIO -> stringResource(Res.string.player_sheet_audio)
+        PlayerSheetType.SPEED -> stringResource(Res.string.player_sheet_speed)
+        PlayerSheetType.EPISODES -> stringResource(Res.string.player_sheet_episodes)
+        PlayerSheetType.SETTINGS -> stringResource(Res.string.player_sheet_settings)
         PlayerSheetType.NONE -> ""
     }
 

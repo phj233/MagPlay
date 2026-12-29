@@ -16,6 +16,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
+import org.jetbrains.compose.resources.stringResource
+import top.phj233.magplay.generated.resources.Res
+import top.phj233.magplay.generated.resources.engine_client_custom
+import top.phj233.magplay.generated.resources.engine_client_default
 import top.phj233.magplay.model.EnginePerformanceConfig
 import top.phj233.magplay.ui.components.GlassBadge
 import top.phj233.magplay.ui.components.GlassGroup
@@ -25,6 +29,10 @@ import top.phj233.magplay.ui.components.SecondaryGlassButton
 import top.phj233.magplay.ui.components.TranslucentGlassInput
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
+import top.phj233.magplay.generated.resources.common_apply
+import top.phj233.magplay.generated.resources.engine_client_identity_custom_label
+import top.phj233.magplay.generated.resources.engine_client_identity_dropdown_title
+import top.phj233.magplay.generated.resources.engine_client_identity_section
 
 /**
  * 客户端身份预设与自定义名称设置（用于改善部分 Tracker/Peer 的客户端白名单兼容性）。
@@ -44,20 +52,28 @@ internal fun EngineClientIdentitySection(
             nameState.setTextAndPlaceCursorAtEnd(config.customClientName)
         }
     }
+    val clientItems = listOf(
+        stringResource(Res.string.engine_client_default),
+        "qBittorrent/5.0.4",
+        "Transmission/4.0.6",
+        "BitComet/2.09",
+        "Deluge/2.1.1",
+        stringResource(Res.string.engine_client_custom),
+    )
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         GlassSectionHeader(
-            title = "客户端身份标识",
+            title = stringResource(Res.string.engine_client_identity_section),
             trailing = {
-                val label = config.resolveClientIdentity().first ?: "MagPlay 0.4.0"
+                val label = config.resolveClientIdentity().first ?: "MagPlay 0.7.0"
                 GlassBadge(text = label, tint = accent)
             },
         )
         GlassGroup(isDark = isDark) {
             GlassDropdownPreference(
-                title = "汇报客户端名",
-                items = EnginePerformanceConfig.clientPresetNames,
-                selectedIndex = config.clientPresetIndex.coerceIn(0, EnginePerformanceConfig.clientPresetNames.lastIndex),
+                title = stringResource(Res.string.engine_client_identity_dropdown_title),
+                items = clientItems,
+                selectedIndex = config.clientPresetIndex.coerceIn(0, clientItems.lastIndex),
                 backdrop = pageBackdrop,
                 onSelectedIndexChange = { idx ->
                     haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
@@ -75,13 +91,13 @@ internal fun EngineClientIdentitySection(
                 ) {
                     TranslucentGlassInput(
                         state = nameState,
-                        label = "例如 qBittorrent/5.0.4",
+                        label = stringResource(Res.string.engine_client_identity_custom_label),
                         isDark = isDark,
                         lineLimits = TextFieldLineLimits.SingleLine,
                         modifier = Modifier.weight(1f),
                     )
                     SecondaryGlassButton(
-                        text = "应用",
+                        text = stringResource(Res.string.common_apply),
                         isDark = isDark,
                         onClick = {
                             val trimmed = nameState.text.toString().trim()

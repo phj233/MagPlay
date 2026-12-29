@@ -42,15 +42,38 @@ import top.yukonga.miuix.kmp.icon.symbol.Link
 import top.yukonga.miuix.kmp.icon.symbol.Refresh
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.stringResource
+import top.phj233.magplay.generated.resources.Res
+import top.phj233.magplay.generated.resources.player_peer_contributed_only
+import top.phj233.magplay.generated.resources.player_peer_contributed_pct
+import top.phj233.magplay.generated.resources.player_peer_sort_completion
+import top.phj233.magplay.generated.resources.player_peer_sort_down
+import top.phj233.magplay.generated.resources.player_peer_sort_pieces
+import top.phj233.magplay.generated.resources.player_peer_sort_total_down
+import top.phj233.magplay.generated.resources.player_peer_sort_total_up
+import top.phj233.magplay.generated.resources.player_peer_sort_up
+import top.phj233.magplay.generated.resources.player_peer_summary_choked
+import top.phj233.magplay.generated.resources.player_peer_summary_primary
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
+import top.phj233.magplay.generated.resources.player_peer_cumulative
+import top.phj233.magplay.generated.resources.player_peer_empty_desc
+import top.phj233.magplay.generated.resources.player_peer_empty_title
+import top.phj233.magplay.generated.resources.player_peer_refresh
+import top.phj233.magplay.generated.resources.player_peer_seeder_badge
+import top.phj233.magplay.generated.resources.player_peer_status_choked
+import top.phj233.magplay.generated.resources.player_peer_status_downloading
+import top.phj233.magplay.generated.resources.player_peer_status_idle
+import top.phj233.magplay.generated.resources.player_peer_status_inflight
+import top.phj233.magplay.generated.resources.player_peer_summary_secondary
 
-private enum class PeerSortMode(val label: String) {
-    DOWN_SPEED("下载↓"),
-    UP_SPEED("上传↓"),
-    COMPLETION("完成率↓"),
-    TOTAL_DOWN("总下↓"),
-    TOTAL_UP("总上↓"),
-    PIECES("贡献↓"),
+private enum class PeerSortMode(val labelRes: StringResource) {
+    DOWN_SPEED(Res.string.player_peer_sort_down),
+    UP_SPEED(Res.string.player_peer_sort_up),
+    COMPLETION(Res.string.player_peer_sort_completion),
+    TOTAL_DOWN(Res.string.player_peer_sort_total_down),
+    TOTAL_UP(Res.string.player_peer_sort_total_up),
+    PIECES(Res.string.player_peer_sort_pieces),
 }
 
 /**
@@ -111,21 +134,28 @@ internal fun PlayerPeersTab(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         val chokedCount = sortedPeers.count { it.isChoked }
+                        val liveCount = task?.connectedPeers ?: sortedPeers.size
+                        val seedersCount = task?.seeders ?: 0
                         Text(
-                            text = "活跃 ${task?.connectedPeers ?: sortedPeers.size} · 做种 ${task?.seeders ?: 0}" +
-                                if (chokedCount > 0) " · 阻塞 $chokedCount" else "",
+                            text = if (chokedCount > 0) {
+                                stringResource(Res.string.player_peer_summary_choked, liveCount, seedersCount, chokedCount)
+                            } else {
+                                stringResource(Res.string.player_peer_summary_primary, liveCount, seedersCount)
+                            },
                             style = MiuixTheme.textStyles.body2.copy(fontWeight = FontWeight.SemiBold),
                             color = MiuixTheme.colorScheme.onBackground,
                         )
                         Text(
-                            text = "连接中 ${task?.connectingPeers ?: 0} · 排队 ${task?.queuedPeers ?: 0} · 已发现 ${task?.totalPeers ?: 0}",
+                            text = stringResource(Res.string.player_peer_summary_secondary, task?.connectingPeers ?: 0,
+                                task?.queuedPeers ?: 0,
+                                task?.totalPeers ?: 0,),
                             style = MiuixTheme.textStyles.footnote2,
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         )
                     }
                     // 轻点切换排序维度（下载/上传速度、完成率、累计流量、已提供分片）
                     GlassBadge(
-                        text = sortMode.label,
+                        text = stringResource(sortMode.labelRes),
                         tint = accent,
                         onClick = {
                             val entries = PeerSortMode.entries
@@ -141,7 +171,7 @@ internal fun PlayerPeersTab(
                     ) {
                         Icon(
                             imageVector = MiuixIcons.Symbol.Refresh.toImageVector(),
-                            contentDescription = "刷新节点",
+                            contentDescription = stringResource(Res.string.player_peer_refresh),
                             tint = accent,
                             modifier = Modifier.size(18.dp),
                         )
@@ -154,8 +184,8 @@ internal fun PlayerPeersTab(
             item {
                 GlassEmptyState(
                     icon = MiuixIcons.Symbol.Link.toImageVector(),
-                    title = "正在发现连接节点",
-                    description = "节点建立连接后将在此展示客户端、协议与上下行流量。",
+                    title = stringResource(Res.string.player_peer_empty_title),
+                    description = stringResource(Res.string.player_peer_empty_desc),
                     isDark = isDark,
                 )
             }
@@ -230,7 +260,7 @@ private fun PeerRow(
             )
             if (peer.totalPieces > 0 || peer.isSeeder) {
                 val pct = (peer.completionProgress * 100f).toInt().coerceIn(0, 100)
-                val completionLabel = if (peer.isSeeder) "做种 100%" else "$pct%"
+                val completionLabel = if (peer.isSeeder) stringResource(Res.string.player_peer_seeder_badge) else "$pct%"
                 GlassBadge(
                     text = completionLabel,
                     tint = if (peer.isSeeder) MagPlayPalette.success(isDark) else MiuixTheme.colorScheme.onBackground,
@@ -242,13 +272,17 @@ private fun PeerRow(
                 )
             }
             if (peer.checkedPieces > 0) {
-                val pieceLabel = if (totalPieces > 0) {
-                    val pct = ((peer.checkedPieces.toFloat() / totalPieces.toFloat()) * 100f)
+                val pct = if (totalPieces > 0) {
+                    ((peer.checkedPieces.toFloat() / totalPieces.toFloat()) * 100f)
                         .coerceIn(0f, 100f)
                         .toInt()
-                    "供${peer.checkedPieces}块($pct%)"
                 } else {
-                    "供${peer.checkedPieces}块"
+                    null
+                }
+                val pieceLabel = if (pct != null) {
+                    stringResource(Res.string.player_peer_contributed_pct, peer.checkedPieces, pct)
+                } else {
+                    stringResource(Res.string.player_peer_contributed_only, peer.checkedPieces)
                 }
                 GlassBadge(
                     text = pieceLabel,
@@ -258,22 +292,22 @@ private fun PeerRow(
             }
             val (statusLabel, statusTint, statusBg) = when {
                 peer.isChoked -> Triple(
-                    "阻塞",
+                    stringResource(Res.string.player_peer_status_choked),
                     MagPlayPalette.warning(isDark),
                     MagPlayPalette.warning(isDark).copy(alpha = 0.16f),
                 )
                 peer.inflightRequests > 0 -> Triple(
-                    "请求 ${peer.inflightRequests}",
+                    stringResource(Res.string.player_peer_status_inflight, peer.inflightRequests),
                     accent,
                     accent.copy(alpha = 0.14f),
                 )
                 peer.downloadSpeedBps > 0L -> Triple(
-                    "下载中",
+                    stringResource(Res.string.player_peer_status_downloading),
                     MagPlayPalette.success(isDark),
                     MagPlayPalette.success(isDark).copy(alpha = 0.16f),
                 )
                 else -> Triple(
-                    "空闲",
+                    stringResource(Res.string.player_peer_status_idle),
                     MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     badgeBg,
                 )
@@ -291,8 +325,8 @@ private fun PeerRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             val locationLabel = when {
-                peer.countryCode == "LAN" -> "${IpGeoUtils.countryCodeToFlag("LAN")} LAN · ${peer.address}"
-                peer.countryCode.length == 2 -> "${IpGeoUtils.countryCodeToFlag(peer.countryCode)} ${peer.countryCode} · ${peer.address}"
+                peer.countryCode == "LAN" -> "${IpGeoUtils.countryCodeToFlag("LAN")} LAN ${peer.address}"
+                peer.countryCode.length == 2 -> "${IpGeoUtils.countryCodeToFlag(peer.countryCode)} ${peer.countryCode} ${peer.address}"
                 else -> peer.address
             }
             Text(
@@ -304,7 +338,8 @@ private fun PeerRow(
                 modifier = Modifier.weight(1f),
             )
             Text(
-                text = "累 ↓${FormatUtils.formatBytes(peer.downloadedBytes)} ↑${FormatUtils.formatBytes(peer.uploadedBytes)}",
+                text = stringResource(Res.string.player_peer_cumulative, FormatUtils.formatBytes(peer.downloadedBytes),
+                    FormatUtils.formatBytes(peer.uploadedBytes),),
                 maxLines = 1,
                 style = MiuixTheme.textStyles.footnote2,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,

@@ -3,15 +3,28 @@ package top.phj233.magplay.ui.player
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
+import org.jetbrains.compose.resources.stringResource
+import top.phj233.magplay.generated.resources.Res
+import top.phj233.magplay.generated.resources.player_resize_fill
+import top.phj233.magplay.generated.resources.player_resize_fit
+import top.phj233.magplay.generated.resources.player_resize_zoom
 import top.phj233.magplay.model.PlayerConfig
 
 /**
  * 播放器画面缩放模式。
  */
-enum class PlayerResizeMode(val label: String) {
-    FIT("适应"),
-    ZOOM("填充"),
-    FILL("拉伸"),
+enum class PlayerResizeMode {
+    FIT,
+    ZOOM,
+    FILL,
+    ;
+
+    @Composable
+    fun label(): String = when (this) {
+        FIT -> stringResource(Res.string.player_resize_fit)
+        ZOOM -> stringResource(Res.string.player_resize_zoom)
+        FILL -> stringResource(Res.string.player_resize_fill)
+    }
 }
 
 /**

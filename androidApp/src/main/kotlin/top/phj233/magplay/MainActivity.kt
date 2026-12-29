@@ -1,6 +1,7 @@
 package top.phj233.magplay
 
 import android.content.Intent
+import android.content.res.Configuration
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
@@ -12,6 +13,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import java.util.concurrent.Executors
 import top.phj233.magplay.engine.TorrentBridge
+import top.phj233.magplay.i18n.I18n
 import top.phj233.magplay.ui.platform.DeepLinkBridge
 
 class MainActivity : ComponentActivity() {
@@ -60,6 +62,12 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         handleIncomingIntent(intent)
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        val localeTag = newConfig.locales.get(0)?.toLanguageTag() ?: return
+        I18n.apply(I18n.configuredLanguage.value, localeTag)
     }
 
     override fun onDestroy() {

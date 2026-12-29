@@ -23,6 +23,11 @@ import top.phj233.magplay.ui.components.GlassGroup
 import top.phj233.magplay.ui.theme.MagPlayPalette
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import org.jetbrains.compose.resources.stringResource
+import top.phj233.magplay.generated.resources.Res
+import top.phj233.magplay.generated.resources.player_piece_map_count
+import top.phj233.magplay.generated.resources.player_piece_map_legend
+import top.phj233.magplay.generated.resources.player_piece_map_title
 
 /**
  * 分片拥有占比与分布条：将上千个 BitTorrent Piece 聚合映射为连续热力条，直观展示顺序下载与尾部预取状态。
@@ -48,12 +53,12 @@ internal fun PieceDistributionCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "分片分布",
+                    text = stringResource(Res.string.player_piece_map_title),
                     style = MiuixTheme.textStyles.body2.copy(fontWeight = FontWeight.SemiBold),
                     color = MiuixTheme.colorScheme.onBackground,
                 )
                 Text(
-                    text = "${pieceMap.completedPieces} / ${pieceMap.totalPieces} 块 · $pct%",
+                    text = stringResource(Res.string.player_piece_map_count, pieceMap.completedPieces, pieceMap.totalPieces, pct),
                     style = MiuixTheme.textStyles.footnote1.copy(fontWeight = FontWeight.Medium),
                     color = accent,
                 )
@@ -95,7 +100,7 @@ internal fun PieceDistributionCard(
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 )
                 Text(
-                    text = "绿色深度表示分片完成占比",
+                    text = stringResource(Res.string.player_piece_map_legend),
                     style = MiuixTheme.textStyles.footnote2,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 )

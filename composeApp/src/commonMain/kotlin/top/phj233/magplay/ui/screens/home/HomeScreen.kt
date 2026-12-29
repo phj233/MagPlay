@@ -56,6 +56,24 @@ import top.yukonga.miuix.kmp.icon.symbol.Search
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
+import org.jetbrains.compose.resources.stringResource
+import top.phj233.magplay.generated.resources.Res
+import top.phj233.magplay.generated.resources.home_active_section
+import top.phj233.magplay.generated.resources.home_clipboard_found_title
+import top.phj233.magplay.generated.resources.home_clipboard_ignore
+import top.phj233.magplay.generated.resources.home_clipboard_parse_now
+import top.phj233.magplay.generated.resources.home_empty_description
+import top.phj233.magplay.generated.resources.home_empty_title
+import top.phj233.magplay.generated.resources.home_error_clipboard_empty
+import top.phj233.magplay.generated.resources.home_error_invalid_magnet
+import top.phj233.magplay.generated.resources.home_file_count
+import top.phj233.magplay.generated.resources.home_hero_subtitle
+import top.phj233.magplay.generated.resources.home_hero_title
+import top.phj233.magplay.generated.resources.home_input_placeholder
+import top.phj233.magplay.generated.resources.home_parse_files
+import top.phj233.magplay.generated.resources.home_paste
+import top.phj233.magplay.generated.resources.home_recent_section
+import top.phj233.magplay.generated.resources.home_view_all
 
 @Composable
 fun HomeScreen(
@@ -125,7 +143,7 @@ fun HomeScreen(
                             }
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "发现剪贴板磁力链接",
+                                    text = stringResource(Res.string.home_clipboard_found_title),
                                     style = MiuixTheme.textStyles.body2.copy(fontWeight = FontWeight.SemiBold),
                                     color = MiuixTheme.colorScheme.onBackground,
                                 )
@@ -143,7 +161,7 @@ fun HomeScreen(
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             SecondaryGlassButton(
-                                text = "忽略",
+                                text = stringResource(Res.string.home_clipboard_ignore),
                                 isDark = isDark,
                                 onClick = {
                                     dismissedClipboard = clipboardCandidate
@@ -152,7 +170,7 @@ fun HomeScreen(
                                 modifier = Modifier.weight(1f),
                             )
                             PrimaryGlassButton(
-                                text = "立即解析",
+                                text = stringResource(Res.string.home_clipboard_parse_now),
                                 isDark = isDark,
                                 onClick = {
                                     val target = clipboardCandidate ?: return@PrimaryGlassButton
@@ -176,19 +194,19 @@ fun HomeScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
-                            text = "解析磁力链接",
+                            text = stringResource(Res.string.home_hero_title),
                             style = MiuixTheme.textStyles.title4.copy(fontWeight = FontWeight.Bold),
                             color = MiuixTheme.colorScheme.onBackground,
                         )
                         Text(
-                            text = "输入或粘贴 magnet 链接，获取文件列表并边下边播",
+                            text = stringResource(Res.string.home_hero_subtitle),
                             style = MiuixTheme.textStyles.footnote1,
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         )
                     }
                     TranslucentGlassInput(
                         state = inputState,
-                        label = "magnet:?xt=urn:btih:...",
+                        label = stringResource(Res.string.home_input_placeholder),
                         isDark = isDark,
                         lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 1, maxHeightInLines = 3),
                     )
@@ -199,12 +217,14 @@ fun HomeScreen(
                             color = MiuixTheme.colorScheme.error,
                         )
                     }
+                    val clipboardEmptyErr = stringResource(Res.string.home_error_clipboard_empty)
+                    val invalidMagnetErr = stringResource(Res.string.home_error_invalid_magnet)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         SecondaryGlassButton(
-                            text = "粘贴",
+                            text = stringResource(Res.string.home_paste),
                             icon = MiuixIcons.Symbol.Paste.toImageVector(),
                             isDark = isDark,
                             onClick = {
@@ -213,13 +233,13 @@ fun HomeScreen(
                                     inputState.setTextAndPlaceCursorAtEnd(text)
                                     inputError = null
                                 } else {
-                                    inputError = "剪贴板为空"
+                                    inputError = clipboardEmptyErr
                                 }
                             },
                             modifier = Modifier.weight(0.75f),
                         )
                         PrimaryGlassButton(
-                            text = "解析文件",
+                            text = stringResource(Res.string.home_parse_files),
                             icon = MiuixIcons.Symbol.Search.toImageVector(),
                             isDark = isDark,
                             onClick = {
@@ -228,7 +248,7 @@ fun HomeScreen(
                                     inputError = null
                                     onParseMagnet(candidate)
                                 } else {
-                                    inputError = "请输入以 magnet:? 开头的有效链接"
+                                    inputError = invalidMagnetErr
                                 }
                             },
                             modifier = Modifier.weight(1.45f),
@@ -243,7 +263,7 @@ fun HomeScreen(
         if (topTask != null) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    GlassSectionHeader(title = "正在进行")
+                    GlassSectionHeader(title = stringResource(Res.string.home_active_section))
                     GlassGroup(
                         isDark = isDark,
                         modifier = Modifier.clickable { onOpenDownloadDetail(topTask.infoHash) },
@@ -288,11 +308,11 @@ fun HomeScreen(
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 GlassSectionHeader(
-                    title = "最近解析",
+                    title = stringResource(Res.string.home_recent_section),
                     trailing = if (recentHistory.isNotEmpty()) {
                         {
                             Text(
-                                text = "查看全部",
+                                text = stringResource(Res.string.home_view_all),
                                 style = MiuixTheme.textStyles.footnote1.copy(fontWeight = FontWeight.SemiBold),
                                 color = accent,
                                 modifier = Modifier
@@ -306,8 +326,8 @@ fun HomeScreen(
                 if (recentHistory.isEmpty()) {
                     GlassEmptyState(
                         icon = MiuixIcons.Symbol.Recent.toImageVector(),
-                        title = "还没有解析记录",
-                        description = "成功解析的磁力链接会自动保存，方便下次重解析或边下边播。",
+                        title = stringResource(Res.string.home_empty_title),
+                        description = stringResource(Res.string.home_empty_description),
                         isDark = isDark,
                     )
                 } else {
@@ -334,9 +354,9 @@ fun HomeScreen(
                                     )
                                     val meta = buildList {
                                         if (item.totalSize > 0L) add(FormatUtils.formatBytes(item.totalSize))
-                                        if (item.fileCount > 0) add("${item.fileCount} 文件")
+                                        if (item.fileCount > 0) add(stringResource(Res.string.home_file_count, item.fileCount))
                                         if (item.note.isNotBlank()) add(item.note)
-                                    }.joinToString(" · ")
+                                    }.joinToString("  ")
                                     Text(
                                         text = meta.ifEmpty { item.infoHash.take(16) },
                                         maxLines = 1,

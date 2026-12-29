@@ -157,6 +157,7 @@ data class NetworkDiagReport(
     val stunServer: String = "",
     val externalAddr: String = "",
     val rttMs: Long = 0L,
+    val natCode: String = "",
     val natSummary: String = "",
 )
 

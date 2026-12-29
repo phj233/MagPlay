@@ -44,6 +44,21 @@ import top.yukonga.miuix.kmp.icon.symbol.Playlist
 import top.yukonga.miuix.kmp.icon.symbol.Unlock
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import org.jetbrains.compose.resources.stringResource
+import top.phj233.magplay.generated.resources.Res
+import top.phj233.magplay.generated.resources.player_audio_label
+import top.phj233.magplay.generated.resources.player_buffering
+import top.phj233.magplay.generated.resources.player_episodes_label
+import top.phj233.magplay.generated.resources.player_exit_fullscreen
+import top.phj233.magplay.generated.resources.player_lock_screen
+import top.phj233.magplay.generated.resources.player_next_episode
+import top.phj233.magplay.generated.resources.player_pause
+import top.phj233.magplay.generated.resources.player_play
+import top.phj233.magplay.generated.resources.player_resize_content_desc
+import top.phj233.magplay.generated.resources.player_settings_content_desc
+import top.phj233.magplay.generated.resources.player_subtitle_off
+import top.phj233.magplay.generated.resources.player_subtitle_on
+import top.phj233.magplay.generated.resources.player_unlock_screen
 
 /**
  * 参考 Bilibili / Animeko 主流排列的全屏暗色通透玻璃控制层：
@@ -126,7 +141,7 @@ internal fun PlayerFullscreenControls(
                 ) {
                     Icon(
                         imageVector = MiuixIcons.Symbol.ChevronBackward.toImageVector(),
-                        contentDescription = "退出全屏",
+                        contentDescription = stringResource(Res.string.player_exit_fullscreen),
                         tint = Color.White,
                         modifier = Modifier.size(18.dp),
                     )
@@ -145,10 +160,11 @@ internal fun PlayerFullscreenControls(
                     )
                     Text(
                         text = buildString {
-                            if (snapshot.isBuffering) append("缓冲中 · ")
-                            append("↓ $downSpeedText · $peerCount Peers")
+                            if (snapshot.isBuffering) append("${stringResource(Res.string.player_buffering, downSpeedText)}  ")
+                            else append("↓ $downSpeedText  ")
+                            append("$peerCount Peers")
                             if (snapshot.videoWidth > 0 && snapshot.videoHeight > 0) {
-                                append(" · ${snapshot.videoWidth}×${snapshot.videoHeight}")
+                                append("  ${snapshot.videoWidth}×${snapshot.videoHeight}")
                             }
                         },
                         style = MiuixTheme.textStyles.footnote2,
@@ -167,7 +183,7 @@ internal fun PlayerFullscreenControls(
                     ) {
                         Icon(
                             imageVector = MiuixIcons.Symbol.FitToScreen.toImageVector(),
-                            contentDescription = "切换画面比例：${snapshot.resizeMode.label}",
+                            contentDescription = stringResource(Res.string.player_resize_content_desc, snapshot.resizeMode.label()),
                             tint = Color.White,
                             modifier = Modifier.size(18.dp),
                         )
@@ -181,7 +197,7 @@ internal fun PlayerFullscreenControls(
                     ) {
                         Icon(
                             imageVector = MiuixIcons.Symbol.More.toImageVector(),
-                            contentDescription = "播放器设置",
+                            contentDescription = stringResource(Res.string.player_settings_content_desc),
                             tint = Color.White,
                             modifier = Modifier.size(18.dp),
                         )
@@ -209,7 +225,7 @@ internal fun PlayerFullscreenControls(
                 } else {
                     MiuixIcons.Symbol.Unlock.toImageVector()
                 },
-                contentDescription = if (isLocked) "解锁屏幕" else "锁定屏幕",
+                contentDescription = if (isLocked) stringResource(Res.string.player_unlock_screen) else stringResource(Res.string.player_lock_screen),
                 tint = Color.White,
                 modifier = Modifier.size(19.dp),
             )
@@ -260,7 +276,7 @@ internal fun PlayerFullscreenControls(
                                 } else {
                                     MiuixIcons.Symbol.Play.toImageVector()
                                 },
-                                contentDescription = if (snapshot.isPlaying) "暂停" else "播放",
+                                contentDescription = if (snapshot.isPlaying) stringResource(Res.string.player_pause) else stringResource(Res.string.player_play),
                                 tint = Color.White,
                                 modifier = Modifier.size(19.dp),
                             )
@@ -277,7 +293,7 @@ internal fun PlayerFullscreenControls(
                         ) {
                             Icon(
                                 imageVector = MiuixIcons.Symbol.JumpPrevious.toImageVector(),
-                                contentDescription = "下一集",
+                                contentDescription = stringResource(Res.string.player_next_episode),
                                 tint = Color.White,
                                 modifier = Modifier.size(18.dp),
                             )
@@ -297,7 +313,7 @@ internal fun PlayerFullscreenControls(
 
                     if (controller != null) {
                         PlayerOverlayPill(
-                            text = if (snapshot.isTextTrackDisabled) "字幕关" else "字幕",
+                            text = if (snapshot.isTextTrackDisabled) stringResource(Res.string.player_subtitle_off) else stringResource(Res.string.player_subtitle_on),
                             highlighted = snapshot.textTracks.isNotEmpty() && !snapshot.isTextTrackDisabled,
                             onClick = {
                                 onInteract()
@@ -314,7 +330,7 @@ internal fun PlayerFullscreenControls(
                         )
                         if (snapshot.audioTracks.size > 1) {
                             PlayerOverlayPill(
-                                text = "音轨",
+                                text = stringResource(Res.string.player_audio_label),
                                 highlighted = false,
                                 onClick = {
                                     onInteract()
@@ -342,7 +358,7 @@ internal fun PlayerFullscreenControls(
 
                     if (hasNextEpisode) {
                         PlayerOverlayPill(
-                            text = "选集",
+                            text = stringResource(Res.string.player_episodes_label),
                             highlighted = false,
                             onClick = {
                                 onInteract()
@@ -368,7 +384,7 @@ internal fun PlayerFullscreenControls(
                     ) {
                         Icon(
                             imageVector = MiuixIcons.Symbol.Close1.toImageVector(),
-                            contentDescription = "退出全屏",
+                            contentDescription = stringResource(Res.string.player_exit_fullscreen),
                             tint = Color.White,
                             modifier = Modifier.size(16.dp),
                         )

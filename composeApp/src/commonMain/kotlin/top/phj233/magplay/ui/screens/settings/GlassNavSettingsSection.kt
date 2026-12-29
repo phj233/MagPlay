@@ -14,6 +14,14 @@ import top.phj233.magplay.model.GlassConfig
 import top.phj233.magplay.ui.components.GlassFloatSliderRow
 import top.phj233.magplay.ui.components.GlassGroup
 import top.phj233.magplay.ui.components.GlassSectionHeader
+import org.jetbrains.compose.resources.stringResource
+import top.phj233.magplay.generated.resources.Res
+import top.phj233.magplay.generated.resources.glass_nav_bottom_margin
+import top.phj233.magplay.generated.resources.glass_nav_height
+import top.phj233.magplay.generated.resources.glass_nav_horizontal_margin
+import top.phj233.magplay.generated.resources.glass_nav_lens_ior
+import top.phj233.magplay.generated.resources.glass_nav_lens_scale
+import top.phj233.magplay.generated.resources.glass_nav_section
 
 /**
  * 底部悬浮液态玻璃导航栏尺寸与透镜折射参数调节分组。
@@ -26,13 +34,13 @@ internal fun GlassNavSettingsSection(
     onUpdate: ((GlassConfig) -> GlassConfig) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        GlassSectionHeader(title = "底部导航栏")
+        GlassSectionHeader(title = stringResource(Res.string.glass_nav_section))
         GlassGroup(
             isDark = isDark,
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
         ) {
             GlassFloatSliderRow(
-                title = "导航栏高度",
+                title = stringResource(Res.string.glass_nav_height),
                 valueText = "${glassConfig.navHeightDp.roundToInt()} dp",
                 value = glassConfig.navHeightDp,
                 valueRange = 48f..72f,
@@ -41,7 +49,7 @@ internal fun GlassNavSettingsSection(
             )
             Spacer(modifier = Modifier.height(6.dp))
             GlassFloatSliderRow(
-                title = "左右外边距",
+                title = stringResource(Res.string.glass_nav_horizontal_margin),
                 valueText = "${glassConfig.navHorizontalMarginDp.roundToInt()} dp",
                 value = glassConfig.navHorizontalMarginDp,
                 valueRange = 8f..36f,
@@ -50,7 +58,7 @@ internal fun GlassNavSettingsSection(
             )
             Spacer(modifier = Modifier.height(6.dp))
             GlassFloatSliderRow(
-                title = "底部外边距",
+                title = stringResource(Res.string.glass_nav_bottom_margin),
                 valueText = "${glassConfig.navBottomMarginDp.roundToInt()} dp",
                 value = glassConfig.navBottomMarginDp,
                 valueRange = 0f..28f,
@@ -59,7 +67,7 @@ internal fun GlassNavSettingsSection(
             )
             Spacer(modifier = Modifier.height(6.dp))
             GlassFloatSliderRow(
-                title = "透镜浮起倍率",
+                title = stringResource(Res.string.glass_nav_lens_scale),
                 valueText = "${((glassConfig.navLensScale * 100).roundToInt() / 100.0)}x",
                 value = glassConfig.navLensScale,
                 valueRange = 1.04f..1.32f,
@@ -68,7 +76,7 @@ internal fun GlassNavSettingsSection(
             )
             Spacer(modifier = Modifier.height(6.dp))
             GlassFloatSliderRow(
-                title = "透镜折射率 (IOR)",
+                title = stringResource(Res.string.glass_nav_lens_ior),
                 valueText = "${((glassConfig.navLensIor * 100).roundToInt() / 100.0)}",
                 value = glassConfig.navLensIor,
                 valueRange = 1.10f..1.75f,

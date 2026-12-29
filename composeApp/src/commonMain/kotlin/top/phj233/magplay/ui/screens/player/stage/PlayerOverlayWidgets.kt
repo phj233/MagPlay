@@ -39,6 +39,9 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Ok
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import org.jetbrains.compose.resources.stringResource
+import top.phj233.magplay.generated.resources.Res
+import top.phj233.magplay.generated.resources.common_selected
 
 // 视频画面上的暗色通透玻璃基色（避免无 Backdrop 时退化为刺眼的浅灰白底）
 internal val PlayerGlassFill = Color(0x6B0F131C)
@@ -199,7 +202,7 @@ internal fun PlayerOverlayOptionRow(
         if (selected) {
             Icon(
                 imageVector = MiuixIcons.Symbol.Ok.toImageVector(),
-                contentDescription = "已选中",
+                contentDescription = stringResource(Res.string.common_selected),
                 tint = accent,
                 modifier = Modifier.size(16.dp),
             )

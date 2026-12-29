@@ -33,6 +33,12 @@ import top.yukonga.miuix.kmp.icon.symbol.VolumeOff
 import top.yukonga.miuix.kmp.icon.symbol.VolumeUp
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import org.jetbrains.compose.resources.stringResource
+import top.phj233.magplay.generated.resources.Res
+import top.phj233.magplay.generated.resources.player_brightness_label
+import top.phj233.magplay.generated.resources.player_buffering
+import top.phj233.magplay.generated.resources.player_retry_playback
+import top.phj233.magplay.generated.resources.player_volume_label
 
 /**
  * 播放器中央暗色通透玻璃瞬时提示胶囊（双击快进/快退、长按倍速、比例切换等）。
@@ -74,9 +80,9 @@ internal fun PlayerAdjustOverlay(
         else -> MiuixIcons.Symbol.VolumeUp.toImageVector()
     }
     val label = if (isBrightness) {
-        "亮度 ${(fraction * 100).roundToInt()}%"
+        stringResource(Res.string.player_brightness_label, (fraction * 100).roundToInt())
     } else {
-        "音量 ${(fraction * 100).roundToInt()}%"
+        stringResource(Res.string.player_volume_label, (fraction * 100).roundToInt())
     }
     val shape = RoundedCornerShape(16.dp)
     Column(
@@ -120,7 +126,7 @@ internal fun PlayerBufferingOverlay(
     downSpeedText: String,
     compact: Boolean,
     modifier: Modifier = Modifier,
-    label: String = "缓冲中 · ↓ $downSpeedText",
+    label: String = stringResource(Res.string.player_buffering, downSpeedText),
 ) {
     val shape = RoundedCornerShape(16.dp)
     Row(
@@ -180,7 +186,7 @@ internal fun PlayerErrorOverlay(
                     .padding(horizontal = 14.dp, vertical = 6.dp),
             ) {
                 Text(
-                    text = "重试播放",
+                    text = stringResource(Res.string.player_retry_playback),
                     style = MiuixTheme.textStyles.footnote2.copy(fontWeight = FontWeight.SemiBold),
                     color = Color.White,
                 )

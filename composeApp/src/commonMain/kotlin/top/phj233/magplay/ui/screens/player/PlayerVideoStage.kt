@@ -56,6 +56,19 @@ import top.phj233.magplay.util.FormatUtils
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import org.jetbrains.compose.resources.stringResource
+import top.phj233.magplay.generated.resources.Res
+import top.phj233.magplay.generated.resources.player_buffering
+import top.phj233.magplay.generated.resources.player_buffering_tail_compact
+import top.phj233.magplay.generated.resources.player_buffering_tail_full
+import top.phj233.magplay.generated.resources.player_long_press_speed
+import top.phj233.magplay.generated.resources.player_preparing
+import top.phj233.magplay.generated.resources.player_resize_fill
+import top.phj233.magplay.generated.resources.player_resize_fit
+import top.phj233.magplay.generated.resources.player_resize_hint
+import top.phj233.magplay.generated.resources.player_resize_zoom
+import top.phj233.magplay.generated.resources.player_seek_backward_hint
+import top.phj233.magplay.generated.resources.player_seek_forward_hint
 
 private enum class DragGestureKind { NONE, SEEK, BRIGHTNESS, VOLUME }
 
@@ -95,6 +108,12 @@ internal fun PlayerVideoStage(
     onOpenSheet: (PlayerSheetType) -> Unit,
 ) {
     val haptic = LocalHapticFeedback.current
+    val resizeFitLabel = stringResource(Res.string.player_resize_fit)
+    val resizeZoomLabel = stringResource(Res.string.player_resize_zoom)
+    val resizeFillLabel = stringResource(Res.string.player_resize_fill)
+    val resizeHintTpl = stringResource(Res.string.player_resize_hint, "%1\$s")
+    val seekForwardTpl = stringResource(Res.string.player_seek_forward_hint, "%1\$d")
+    val seekBackwardTpl = stringResource(Res.string.player_seek_backward_hint, "%1\$d")
     val currentConfig by rememberUpdatedState(playerConfig)
     val currentSnapshot by rememberUpdatedState(snapshot)
     val currentController by rememberUpdatedState(controller)
@@ -196,7 +215,7 @@ internal fun PlayerVideoStage(
             ) {
                 InfiniteProgressIndicator()
                 Text(
-                    text = "正在启动下载并准备播放…",
+                    text = stringResource(Res.string.player_preparing),
                     style = MiuixTheme.textStyles.footnote1.copy(fontWeight = FontWeight.Medium),
                     color = Color.White.copy(alpha = 0.88f),
                 )
@@ -220,7 +239,10 @@ internal fun PlayerVideoStage(
                             val isForward = offset.x > size.width / 2f
                             ctrl.seekBy((if (isForward) stepSec else -stepSec) * 1_000L)
                             haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
-                            currentOnSeekHint(if (isForward) "快进 ${stepSec}s" else "快退 ${stepSec}s")
+                            currentOnSeekHint(
+                                (if (isForward) seekForwardTpl else seekBackwardTpl)
+                                    .replace("%1\$d", stepSec.toString()),
+                            )
                             currentOnShowControls()
                         },
                         onLongPress = {
@@ -325,12 +347,12 @@ internal fun PlayerVideoStage(
             val bufferingLabel = if (task != null && task.checkedPieces == 0 && task.fetchedBytes > 0L) {
                 val fetched = FormatUtils.formatBytes(task.fetchedBytes)
                 if (isFullscreen) {
-                    "拉取首尾分片 · $fetched · ↓ $downSpeedText"
+                    stringResource(Res.string.player_buffering_tail_full, fetched, downSpeedText)
                 } else {
-                    "首尾分片 $fetched · ↓ $downSpeedText"
+                    stringResource(Res.string.player_buffering_tail_compact, fetched, downSpeedText)
                 }
             } else {
-                "缓冲中 · ↓ $downSpeedText"
+                stringResource(Res.string.player_buffering, downSpeedText)
             }
             PlayerBufferingOverlay(
                 downSpeedText = downSpeedText,
@@ -348,7 +370,7 @@ internal fun PlayerVideoStage(
                 .align(Alignment.TopCenter)
                 .padding(top = if (isFullscreen) 26.dp else 12.dp),
         ) {
-            CenterGlassPill(text = "${playerConfig.longPressSpeed}x 倍速播放中")
+            CenterGlassPill(text = stringResource(Res.string.player_long_press_speed, playerConfig.longPressSpeed))
         }
 
         AnimatedVisibility(
@@ -434,7 +456,12 @@ internal fun PlayerVideoStage(
                         val entries = PlayerResizeMode.entries
                         val next = entries[(snapshot.resizeMode.ordinal + 1) % entries.size]
                         controller?.setResizeMode(next)
-                        onSeekHint("画面：${next.label}")
+                        val label = when (next) {
+                            PlayerResizeMode.FIT -> resizeFitLabel
+                            PlayerResizeMode.ZOOM -> resizeZoomLabel
+                            PlayerResizeMode.FILL -> resizeFillLabel
+                        }
+                        onSeekHint(resizeHintTpl.replace("%1\$s", label))
                     },
                     onNextEpisode = onNextEpisode,
                     onOpenSubtitles = { onOpenSheet(PlayerSheetType.SUBTITLES) },

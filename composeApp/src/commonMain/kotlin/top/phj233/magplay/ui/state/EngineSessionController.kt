@@ -68,6 +68,9 @@ class EngineSessionController(
         engine.reportPlayerState(stateJson)
     }
 
+    suspend fun syncAppSettings(settingsJson: String): String? =
+        engine.syncAppSettings(settingsJson)
+
     suspend fun restartWithCurrentConfig(): Result<Int> {
         engine.stop()
         _appliedConfig.value = null

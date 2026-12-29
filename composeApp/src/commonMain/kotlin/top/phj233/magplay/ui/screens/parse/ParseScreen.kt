@@ -51,6 +51,30 @@ import top.yukonga.miuix.kmp.icon.symbol.Video
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
+import org.jetbrains.compose.resources.stringResource
+import top.phj233.magplay.generated.resources.Res
+import top.phj233.magplay.generated.resources.parse_copy_info_hash
+import top.phj233.magplay.generated.resources.parse_download_action
+import top.phj233.magplay.generated.resources.parse_download_all_action
+import top.phj233.magplay.generated.resources.parse_empty_description
+import top.phj233.magplay.generated.resources.parse_empty_title
+import top.phj233.magplay.generated.resources.parse_error_title
+import top.phj233.magplay.generated.resources.parse_file_count_label
+import top.phj233.magplay.generated.resources.parse_file_count_value
+import top.phj233.magplay.generated.resources.parse_files_section
+import top.phj233.magplay.generated.resources.parse_info_hash_copied
+import top.phj233.magplay.generated.resources.parse_loading_subtitle
+import top.phj233.magplay.generated.resources.parse_loading_title
+import top.phj233.magplay.generated.resources.parse_reannounce_action
+import top.phj233.magplay.generated.resources.parse_reannounce_result
+import top.phj233.magplay.generated.resources.parse_reannounce_result_value
+import top.phj233.magplay.generated.resources.parse_retry_action
+import top.phj233.magplay.generated.resources.parse_stream_action
+import top.phj233.magplay.generated.resources.parse_tab_all
+import top.phj233.magplay.generated.resources.parse_tab_video
+import top.phj233.magplay.generated.resources.parse_total_size
+import top.phj233.magplay.generated.resources.parse_unmanaged_hint
+import top.phj233.magplay.generated.resources.parse_video_streamable
 
 @Composable
 fun ParseScreen(
@@ -94,12 +118,12 @@ fun ParseScreen(
                         ) {
                             InfiniteProgressIndicator()
                             Text(
-                                text = "正在获取种子元数据…",
+                                text = stringResource(Res.string.parse_loading_title),
                                 style = MiuixTheme.textStyles.body1.copy(fontWeight = FontWeight.Medium),
                                 color = MiuixTheme.colorScheme.onBackground,
                             )
                             Text(
-                                text = "正在通过 DHT 与已启用 Tracker 联系节点",
+                                text = stringResource(Res.string.parse_loading_subtitle),
                                 style = MiuixTheme.textStyles.footnote1,
                                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                             )
@@ -112,10 +136,10 @@ fun ParseScreen(
                 item {
                     GlassEmptyState(
                         icon = MiuixIcons.Symbol.Error1.toImageVector(),
-                        title = "解析失败",
+                        title = stringResource(Res.string.parse_error_title),
                         description = uiState.error,
                         isDark = isDark,
-                        actionText = "重试解析",
+                        actionText = stringResource(Res.string.parse_retry_action),
                         onAction = onRetry,
                     )
                 }
@@ -125,8 +149,8 @@ fun ParseScreen(
                 item {
                     GlassEmptyState(
                         icon = MiuixIcons.Symbol.Search.toImageVector(),
-                        title = "等待解析",
-                        description = "返回解析页输入或粘贴磁力链接即可查看文件列表。",
+                        title = stringResource(Res.string.parse_empty_title),
+                        description = stringResource(Res.string.parse_empty_description),
                         isDark = isDark,
                     )
                 }
@@ -149,8 +173,8 @@ fun ParseScreen(
                                 style = MiuixTheme.textStyles.title4.copy(fontWeight = FontWeight.Bold),
                                 color = MiuixTheme.colorScheme.onBackground,
                             )
-                            GlassKeyValueRow("总大小", FormatUtils.formatBytes(info.totalSize))
-                            GlassKeyValueRow("文件数量", "${info.files.size} 个（视频 $videoCount 个）")
+                            GlassKeyValueRow(stringResource(Res.string.parse_total_size), FormatUtils.formatBytes(info.totalSize))
+                            GlassKeyValueRow(stringResource(Res.string.parse_file_count_label), stringResource(Res.string.parse_file_count_value, info.files.size, videoCount))
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -161,11 +185,12 @@ fun ParseScreen(
                                     style = MiuixTheme.textStyles.footnote1,
                                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                 )
+                                val infoHashCopiedMsg = stringResource(Res.string.parse_info_hash_copied)
                                 Row(
                                     modifier = Modifier
                                         .clickable {
                                             writeClipboard(info.infoHash)
-                                            onNotify("已复制 InfoHash")
+                                            onNotify(infoHashCopiedMsg)
                                         }
                                         .padding(vertical = 2.dp),
                                     verticalAlignment = Alignment.CenterVertically,
@@ -178,7 +203,7 @@ fun ParseScreen(
                                     )
                                     Icon(
                                         imageVector = MiuixIcons.Symbol.Copy.toImageVector(),
-                                        contentDescription = "复制 InfoHash",
+                                        contentDescription = stringResource(Res.string.parse_copy_info_hash),
                                         tint = accent,
                                         modifier = Modifier.size(14.dp),
                                     )
@@ -186,14 +211,16 @@ fun ParseScreen(
                             }
                             uiState.reannounceReport?.let { report ->
                                 GlassKeyValueRow(
-                                    label = "汇报结果",
-                                    value = "${report.trackersSucceeded}/${report.trackersChecked} · ${report.peersFound} Peers",
+                                    label = stringResource(Res.string.parse_reannounce_result),
+                                    value = stringResource(Res.string.parse_reannounce_result_value, report.trackersSucceeded,
+                                        report.trackersChecked,
+                                        report.peersFound,),
                                     valueColor = MagPlayPalette.success(isDark),
                                 )
                             }
                             if (!isManaged) {
                                 Text(
-                                    text = "点击任意视频播放或加入下载后，可手动重新汇报 Tracker",
+                                    text = stringResource(Res.string.parse_unmanaged_hint),
                                     style = MiuixTheme.textStyles.footnote2,
                                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                 )
@@ -205,7 +232,7 @@ fun ParseScreen(
                                 val firstVideo = info.files.firstOrNull { it.isVideo }
                                 if (firstVideo != null) {
                                     PrimaryGlassButton(
-                                        text = "边下边播",
+                                        text = stringResource(Res.string.parse_stream_action),
                                         icon = MiuixIcons.Symbol.Play.toImageVector(),
                                         isDark = isDark,
                                         onClick = { onStreamFile(info, firstVideo.index) },
@@ -213,7 +240,7 @@ fun ParseScreen(
                                     )
                                 }
                                 SecondaryGlassButton(
-                                    text = "全部下载",
+                                    text = stringResource(Res.string.parse_download_all_action),
                                     isDark = isDark,
                                     onClick = { onDownloadFile(info, null) },
                                     modifier = Modifier.weight(1f),
@@ -226,7 +253,7 @@ fun ParseScreen(
                                     ) {
                                         Icon(
                                             imageVector = MiuixIcons.Symbol.Refresh.toImageVector(),
-                                            contentDescription = "重新汇报 Tracker",
+                                            contentDescription = stringResource(Res.string.parse_reannounce_action),
                                             tint = accent,
                                         )
                                     }
@@ -239,7 +266,7 @@ fun ParseScreen(
                 if (videoCount > 0 && videoCount < info.files.size) {
                     item {
                         MagPlayGlassSegmentedTabRow(
-                            tabs = listOf("全部 (${info.files.size})", "视频 ($videoCount)"),
+                            tabs = listOf(stringResource(Res.string.parse_tab_all, info.files.size), stringResource(Res.string.parse_tab_video, videoCount)),
                             selectedIndex = filterIndex,
                             onSelect = { filterIndex = it },
                             isDark = isDark,
@@ -250,7 +277,7 @@ fun ParseScreen(
                 }
 
                 item {
-                    GlassSectionHeader(title = "文件列表")
+                    GlassSectionHeader(title = stringResource(Res.string.parse_files_section))
                 }
 
                 item {
@@ -282,7 +309,7 @@ fun ParseScreen(
                                     )
                                     Text(
                                         text = if (file.isVideo) {
-                                            "${FormatUtils.formatBytes(file.size)} · 支持边下边播"
+                                            stringResource(Res.string.parse_video_streamable, FormatUtils.formatBytes(file.size))
                                         } else {
                                             FormatUtils.formatBytes(file.size)
                                         },
@@ -299,7 +326,7 @@ fun ParseScreen(
                                 ) {
                                     Icon(
                                         imageVector = MiuixIcons.Symbol.Download.toImageVector(),
-                                        contentDescription = "下载",
+                                        contentDescription = stringResource(Res.string.parse_download_action),
                                         tint = MiuixTheme.colorScheme.onBackground,
                                         modifier = Modifier.size(18.dp),
                                     )
@@ -314,7 +341,7 @@ fun ParseScreen(
                                     ) {
                                         Icon(
                                             imageVector = MiuixIcons.Symbol.Video.toImageVector(),
-                                            contentDescription = "边下边播",
+                                            contentDescription = stringResource(Res.string.parse_stream_action),
                                             tint = accent,
                                             modifier = Modifier.size(18.dp),
                                         )

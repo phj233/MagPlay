@@ -5,6 +5,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import top.phj233.magplay.i18n.AppLanguage
 
 class CoreUtilsTest {
     @Test
@@ -122,5 +123,14 @@ class CoreUtilsTest {
             listOf("/old/path/MagPlay/ShowA", "/new/path/MagPlay/ShowA", "/new/path/MagPlay"),
             candidates,
         )
+    }
+
+    @Test
+    fun resolveLanguageFromSystemAndTag() {
+        assertEquals(AppLanguage.ZH_CN, AppLanguage.fromSystemTag("zh-Hans-CN"))
+        assertEquals(AppLanguage.EN, AppLanguage.fromSystemTag("en-US"))
+        assertEquals(AppLanguage.EN, AppLanguage.fromSystemTag("ja-JP"))
+        assertEquals(AppLanguage.ZH_CN, AppLanguage.fromTag("zh-CN"))
+        assertEquals(AppLanguage.SYSTEM, AppLanguage.fromTag("system"))
     }
 }

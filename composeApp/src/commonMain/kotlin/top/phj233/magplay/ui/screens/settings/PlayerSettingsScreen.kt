@@ -26,6 +26,30 @@ import top.yukonga.miuix.kmp.icon.symbol.Reset
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
+import org.jetbrains.compose.resources.stringResource
+import top.phj233.magplay.generated.resources.Res
+import top.phj233.magplay.generated.resources.player_seconds
+import top.phj233.magplay.generated.resources.player_settings_auto_hide_summary
+import top.phj233.magplay.generated.resources.player_settings_auto_hide_title
+import top.phj233.magplay.generated.resources.player_settings_double_tap_title
+import top.phj233.magplay.generated.resources.player_settings_gestures_section
+import top.phj233.magplay.generated.resources.player_settings_h_seek_summary
+import top.phj233.magplay.generated.resources.player_settings_h_seek_title
+import top.phj233.magplay.generated.resources.player_settings_h_sensitivity_summary
+import top.phj233.magplay.generated.resources.player_settings_h_sensitivity_title
+import top.phj233.magplay.generated.resources.player_settings_ignore_ass_summary
+import top.phj233.magplay.generated.resources.player_settings_ignore_ass_title
+import top.phj233.magplay.generated.resources.player_settings_long_press_speed_title
+import top.phj233.magplay.generated.resources.player_settings_preview_summary
+import top.phj233.magplay.generated.resources.player_settings_preview_title
+import top.phj233.magplay.generated.resources.player_settings_reset_button
+import top.phj233.magplay.generated.resources.player_settings_subtitle_bg_summary
+import top.phj233.magplay.generated.resources.player_settings_subtitle_bg_title
+import top.phj233.magplay.generated.resources.player_settings_subtitle_scale_title
+import top.phj233.magplay.generated.resources.player_settings_subtitle_section
+import top.phj233.magplay.generated.resources.player_settings_ui_section
+import top.phj233.magplay.generated.resources.player_settings_v_gesture_summary
+import top.phj233.magplay.generated.resources.player_settings_v_gesture_title
 
 /**
  * 二级页面：播放器控制栏自动隐藏、手势灵敏度、进度条缩略图与字幕中文显示参数设置。
@@ -59,12 +83,12 @@ fun PlayerSettingsScreen(
     ) {
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                GlassSectionHeader(title = "界面与控制层")
+                GlassSectionHeader(title = stringResource(Res.string.player_settings_ui_section))
                 GlassGroup(isDark = isDark) {
                     GlassIntSliderRow(
-                        title = "控制栏自动隐藏延迟",
-                        summary = "播放中无操作后自动淡出全部覆盖控件，避免遮挡画面",
-                        valueText = "${config.autoHideDelaySec} 秒",
+                        title = stringResource(Res.string.player_settings_auto_hide_title),
+                        summary = stringResource(Res.string.player_settings_auto_hide_summary),
+                        valueText = stringResource(Res.string.player_seconds, config.autoHideDelaySec),
                         value = config.autoHideDelaySec,
                         valueRange = 2..10,
                         accent = accent,
@@ -72,8 +96,8 @@ fun PlayerSettingsScreen(
                     )
                     GlassInsetDivider(isDark)
                     SwitchPreference(
-                        title = "进度条缩略图预览",
-                        summary = "拖动进度条或横滑时在上方提取关键帧预览（未缓存区间自动降级为时间提示）",
+                        title = stringResource(Res.string.player_settings_preview_title),
+                        summary = stringResource(Res.string.player_settings_preview_summary),
                         checked = config.enableSeekPreviewThumbnail,
                         onCheckedChange = { enabled ->
                             onUpdate { it.copy(enableSeekPreviewThumbnail = enabled) }
@@ -85,11 +109,11 @@ fun PlayerSettingsScreen(
 
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                GlassSectionHeader(title = "手势交互")
+                GlassSectionHeader(title = stringResource(Res.string.player_settings_gestures_section))
                 GlassGroup(isDark = isDark) {
                     SwitchPreference(
-                        title = "水平滑动屏幕更改时间",
-                        summary = "在画面空白处左右拖动实时预览目标时间与偏移量",
+                        title = stringResource(Res.string.player_settings_h_seek_title),
+                        summary = stringResource(Res.string.player_settings_h_seek_summary),
                         checked = config.enableHorizontalSeekGesture,
                         onCheckedChange = { enabled ->
                             onUpdate { it.copy(enableHorizontalSeekGesture = enabled) }
@@ -97,9 +121,9 @@ fun PlayerSettingsScreen(
                     )
                     GlassInsetDivider(isDark)
                     GlassIntSliderRow(
-                        title = "横滑灵敏度（滑满屏宽跨度）",
-                        summary = "数值越小拖动越灵敏，越大越适合长影片微调",
-                        valueText = "${config.horizontalSeekSecondsPerScreen} 秒",
+                        title = stringResource(Res.string.player_settings_h_sensitivity_title),
+                        summary = stringResource(Res.string.player_settings_h_sensitivity_summary),
+                        valueText = stringResource(Res.string.player_seconds, config.horizontalSeekSecondsPerScreen),
                         value = config.horizontalSeekSecondsPerScreen,
                         valueRange = 30..300,
                         step = 15,
@@ -110,8 +134,8 @@ fun PlayerSettingsScreen(
                     )
                     GlassInsetDivider(isDark)
                     SwitchPreference(
-                        title = "垂直滑动调节亮度与音量",
-                        summary = "左侧上下滑动调亮度，右侧调节媒体音量（Android 端生效）",
+                        title = stringResource(Res.string.player_settings_v_gesture_title),
+                        summary = stringResource(Res.string.player_settings_v_gesture_summary),
                         checked = config.enableVerticalGestures,
                         onCheckedChange = { enabled ->
                             onUpdate { it.copy(enableVerticalGestures = enabled) }
@@ -119,8 +143,8 @@ fun PlayerSettingsScreen(
                     )
                     GlassInsetDivider(isDark)
                     GlassIntSliderRow(
-                        title = "双击左右快进 / 快退",
-                        valueText = "${config.doubleTapSeekSec} 秒",
+                        title = stringResource(Res.string.player_settings_double_tap_title),
+                        valueText = stringResource(Res.string.player_seconds, config.doubleTapSeekSec),
                         value = config.doubleTapSeekSec,
                         valueRange = 5..30,
                         step = 5,
@@ -129,7 +153,7 @@ fun PlayerSettingsScreen(
                     )
                     GlassInsetDivider(isDark)
                     GlassDropdownPreference(
-                        title = "长按画面临时倍速",
+                        title = stringResource(Res.string.player_settings_long_press_speed_title),
                         items = PlayerConfig.longPressSpeedLabels,
                         selectedIndex = longPressIndex,
                         backdrop = pageBackdrop,
@@ -145,11 +169,11 @@ fun PlayerSettingsScreen(
 
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                GlassSectionHeader(title = "字幕与中文显示")
+                GlassSectionHeader(title = stringResource(Res.string.player_settings_subtitle_section))
                 GlassGroup(isDark = isDark) {
                     SwitchPreference(
-                        title = "忽略内嵌 ASS/SSA 异常样式",
-                        summary = "使用系统 CJK 字体回退与统一描边，避免缺失 Windows 字体名导致的中文方块或字号异常",
+                        title = stringResource(Res.string.player_settings_ignore_ass_title),
+                        summary = stringResource(Res.string.player_settings_ignore_ass_summary),
                         checked = config.subtitleIgnoreEmbeddedStyles,
                         onCheckedChange = { enabled ->
                             onUpdate { it.copy(subtitleIgnoreEmbeddedStyles = enabled) }
@@ -157,8 +181,8 @@ fun PlayerSettingsScreen(
                     )
                     GlassInsetDivider(isDark)
                     SwitchPreference(
-                        title = "字幕半透明暗色底衬",
-                        summary = "在明亮画面下增强中文字幕识别度",
+                        title = stringResource(Res.string.player_settings_subtitle_bg_title),
+                        summary = stringResource(Res.string.player_settings_subtitle_bg_summary),
                         checked = config.subtitleShowBackground,
                         onCheckedChange = { enabled ->
                             onUpdate { it.copy(subtitleShowBackground = enabled) }
@@ -166,7 +190,7 @@ fun PlayerSettingsScreen(
                     )
                     GlassInsetDivider(isDark)
                     GlassIntSliderRow(
-                        title = "字幕字号缩放",
+                        title = stringResource(Res.string.player_settings_subtitle_scale_title),
                         valueText = "${config.subtitleScalePercent}%",
                         value = config.subtitleScalePercent,
                         valueRange = 70..160,
@@ -180,7 +204,7 @@ fun PlayerSettingsScreen(
 
         item {
             SecondaryGlassButton(
-                text = "恢复默认播放与手势参数",
+                text = stringResource(Res.string.player_settings_reset_button),
                 icon = MiuixIcons.Symbol.Reset.toImageVector(),
                 isDark = isDark,
                 onClick = onReset,

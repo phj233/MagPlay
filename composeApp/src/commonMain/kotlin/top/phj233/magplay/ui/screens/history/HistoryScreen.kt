@@ -38,6 +38,19 @@ import top.yukonga.miuix.kmp.icon.symbol.Search
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
+import org.jetbrains.compose.resources.stringResource
+import top.phj233.magplay.generated.resources.Res
+import top.phj233.magplay.generated.resources.history_add_content_desc
+import top.phj233.magplay.generated.resources.history_add_manual
+import top.phj233.magplay.generated.resources.history_count_header
+import top.phj233.magplay.generated.resources.history_empty_desc
+import top.phj233.magplay.generated.resources.history_empty_title
+import top.phj233.magplay.generated.resources.history_filter_all
+import top.phj233.magplay.generated.resources.history_filter_multi_file
+import top.phj233.magplay.generated.resources.history_filter_with_note
+import top.phj233.magplay.generated.resources.history_no_match_desc
+import top.phj233.magplay.generated.resources.history_no_match_title
+import top.phj233.magplay.generated.resources.history_search_placeholder
 
 @Composable
 fun HistoryScreen(
@@ -93,7 +106,7 @@ fun HistoryScreen(
             ) {
                 TranslucentGlassInput(
                     state = searchState,
-                    label = "搜索标题、备注或 Hash",
+                    label = stringResource(Res.string.history_search_placeholder),
                     isDark = isDark,
                     leadingIcon = {
                         Icon(
@@ -112,7 +125,7 @@ fun HistoryScreen(
                 ) {
                     Icon(
                         imageVector = MiuixIcons.Symbol.Add.toImageVector(),
-                        contentDescription = "新增历史记录",
+                        contentDescription = stringResource(Res.string.history_add_content_desc),
                         tint = accent,
                     )
                 }
@@ -122,7 +135,7 @@ fun HistoryScreen(
         if (items.isNotEmpty()) {
             item {
                 MagPlayGlassSegmentedTabRow(
-                    tabs = listOf("全部", "有备注", "多文件"),
+                    tabs = listOf(stringResource(Res.string.history_filter_all), stringResource(Res.string.history_filter_with_note), stringResource(Res.string.history_filter_multi_file)),
                     selectedIndex = filterIndex,
                     onSelect = { filterIndex = it },
                     isDark = isDark,
@@ -136,20 +149,16 @@ fun HistoryScreen(
             item {
                 GlassEmptyState(
                     icon = MiuixIcons.Symbol.Recent.toImageVector(),
-                    title = if (items.isEmpty()) "暂无解析历史" else "未找到匹配记录",
-                    description = if (items.isEmpty()) {
-                        "解析过的磁力链接会自动保存，也支持手动添加与备注管理。"
-                    } else {
-                        "尝试清空搜索词或切换上方筛选分类。"
-                    },
+                    title = if (items.isEmpty()) stringResource(Res.string.history_empty_title) else stringResource(Res.string.history_no_match_title),
+                    description = if (items.isEmpty()) stringResource(Res.string.history_empty_desc) else stringResource(Res.string.history_no_match_desc),
                     isDark = isDark,
-                    actionText = if (items.isEmpty()) "手动添加" else null,
+                    actionText = if (items.isEmpty()) stringResource(Res.string.history_add_manual) else null,
                     onAction = if (items.isEmpty()) ({ showAddSheet = true }) else null,
                 )
             }
         } else {
             item {
-                GlassSectionHeader(title = "共 ${filtered.size} 条记录 · 点击重新解析")
+                GlassSectionHeader(title = stringResource(Res.string.history_count_header, filtered.size))
             }
             item {
                 GlassGroup(isDark = isDark) {

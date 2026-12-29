@@ -18,6 +18,7 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.cinterop.useContents
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import org.jetbrains.compose.resources.stringResource
 import platform.AVFoundation.AVLayerVideoGravityResize
 import platform.AVFoundation.AVLayerVideoGravityResizeAspect
 import platform.AVFoundation.AVLayerVideoGravityResizeAspectFill
@@ -55,6 +56,11 @@ import platform.CoreMedia.CMTimeGetSeconds
 import platform.CoreMedia.CMTimeMake
 import platform.Foundation.NSURL
 import platform.Foundation.NSValue
+import top.phj233.magplay.generated.resources.Res
+import top.phj233.magplay.generated.resources.player_audio_track_prefix
+import top.phj233.magplay.generated.resources.player_error_playback_failed
+import top.phj233.magplay.generated.resources.player_error_retrying
+import top.phj233.magplay.generated.resources.player_subtitle_track_prefix
 import top.phj233.magplay.model.PlayerConfig
 
 private const val MAX_RETRY_ATTEMPTS = 12
@@ -72,6 +78,10 @@ actual fun VideoPlayerSurface(
 ) {
     val currentOnSnapshot by rememberUpdatedState(onSnapshot)
     val currentOnControllerReady by rememberUpdatedState(onControllerReady)
+    val audioPrefix by rememberUpdatedState(stringResource(Res.string.player_audio_track_prefix))
+    val subtitlePrefix by rememberUpdatedState(stringResource(Res.string.player_subtitle_track_prefix))
+    val errRetryingTpl by rememberUpdatedState(stringResource(Res.string.player_error_retrying, "%1\$d", "%2\$d"))
+    val errFailedTpl by rememberUpdatedState(stringResource(Res.string.player_error_playback_failed, "%1\$s"))
     var retryCount by remember(streamUrl) { mutableIntStateOf(0) }
     var pendingRetry by remember(streamUrl) { mutableIntStateOf(0) }
     var lastError by remember(streamUrl) { mutableStateOf<String?>(null) }
@@ -148,8 +158,8 @@ actual fun VideoPlayerSurface(
             width.toInt().coerceAtLeast(0) to height.toInt().coerceAtLeast(0)
         } ?: (0 to 0)
 
-        val (audioTracks, _) = readSelectionTracks(item, AVMediaCharacteristicAudible, "音轨")
-        val (textTracks, isTextDisabled) = readSelectionTracks(item, AVMediaCharacteristicLegible, "字幕")
+        val (audioTracks, _) = readSelectionTracks(item, AVMediaCharacteristicAudible, audioPrefix)
+        val (textTracks, isTextDisabled) = readSelectionTracks(item, AVMediaCharacteristicLegible, subtitlePrefix)
 
         val status = item?.status
         val isFailed = status == AVPlayerItemStatusFailed || player?.status == AVPlayerStatusFailed
@@ -161,9 +171,11 @@ actual fun VideoPlayerSurface(
             if (retryCount < MAX_RETRY_ATTEMPTS) {
                 retryCount++
                 pendingRetry++
-                lastError = "正在等待首尾分片/关键数据，自动重试 $retryCount/$MAX_RETRY_ATTEMPTS…"
+                lastError = errRetryingTpl
+                    .replace("%1\$d", retryCount.toString())
+                    .replace("%2\$d", MAX_RETRY_ATTEMPTS.toString())
             } else {
-                lastError = detail?.takeIf { it.isNotBlank() } ?: "播放失败"
+                lastError = detail?.takeIf { it.isNotBlank() } ?: errFailedTpl.replace("%1\$s", "AVPlayer")
             }
         }
 

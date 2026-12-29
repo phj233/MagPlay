@@ -22,6 +22,14 @@ import top.phj233.magplay.ui.components.SecondaryGlassButton
 import top.phj233.magplay.ui.components.TranslucentGlassInput
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import org.jetbrains.compose.resources.stringResource
+import top.phj233.magplay.generated.resources.Res
+import top.phj233.magplay.generated.resources.engine_badge_hot_reload
+import top.phj233.magplay.generated.resources.engine_ip_filter_allow_label
+import top.phj233.magplay.generated.resources.engine_ip_filter_block_label
+import top.phj233.magplay.generated.resources.engine_ip_filter_hint
+import top.phj233.magplay.generated.resources.engine_ip_filter_save_btn
+import top.phj233.magplay.generated.resources.engine_ip_filter_section
 
 /**
  * IP 过滤列表订阅配置（对接 libtorrent 原生 blocklist_url / allowlist_url）。
@@ -49,8 +57,8 @@ internal fun EngineIpFilterSection(
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         GlassSectionHeader(
-            title = "IP 过滤列表",
-            trailing = { GlassBadge(text = "空队列热重载", tint = accent) },
+            title = stringResource(Res.string.engine_ip_filter_section),
+            trailing = { GlassBadge(text = stringResource(Res.string.engine_badge_hot_reload), tint = accent) },
         )
         GlassGroup(
             isDark = isDark,
@@ -59,23 +67,23 @@ internal fun EngineIpFilterSection(
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 TranslucentGlassInput(
                     state = blockState,
-                    label = "黑名单 URL (blocklist，留空关闭)",
+                    label = stringResource(Res.string.engine_ip_filter_block_label),
                     isDark = isDark,
                     lineLimits = TextFieldLineLimits.SingleLine,
                 )
                 TranslucentGlassInput(
                     state = allowState,
-                    label = "白名单 URL (allowlist，可选)",
+                    label = stringResource(Res.string.engine_ip_filter_allow_label),
                     isDark = isDark,
                     lineLimits = TextFieldLineLimits.SingleLine,
                 )
                 Text(
-                    text = "支持 P2P / CIDR / .gz 列表（http/https）；地址不可达时启动自动跳过，避免阻塞引擎。",
+                    text = stringResource(Res.string.engine_ip_filter_hint),
                     style = MiuixTheme.textStyles.body2,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 )
                 SecondaryGlassButton(
-                    text = "保存并应用过滤列表",
+                    text = stringResource(Res.string.engine_ip_filter_save_btn),
                     isDark = isDark,
                     onClick = {
                         val block = blockState.text.toString().trim()

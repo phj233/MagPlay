@@ -50,6 +50,24 @@ import top.yukonga.miuix.kmp.icon.symbol.Refresh
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
+import org.jetbrains.compose.resources.stringResource
+import top.phj233.magplay.generated.resources.Res
+import top.phj233.magplay.generated.resources.common_cancel
+import top.phj233.magplay.generated.resources.common_delete
+import top.phj233.magplay.generated.resources.download_detail_delete_summary
+import top.phj233.magplay.generated.resources.download_detail_delete_title
+import top.phj233.magplay.generated.resources.download_detail_files_section
+import top.phj233.magplay.generated.resources.download_detail_not_found_desc
+import top.phj233.magplay.generated.resources.download_detail_not_found_title
+import top.phj233.magplay.generated.resources.download_detail_pause_btn
+import top.phj233.magplay.generated.resources.download_detail_peers_label
+import top.phj233.magplay.generated.resources.download_detail_remove_only
+import top.phj233.magplay.generated.resources.download_detail_remove_with_files
+import top.phj233.magplay.generated.resources.download_detail_resume_btn
+import top.phj233.magplay.generated.resources.download_detail_size_label
+import top.phj233.magplay.generated.resources.download_detail_speed_label
+import top.phj233.magplay.generated.resources.downloads_reannounce_action
+import top.phj233.magplay.generated.resources.parse_stream_action
 
 /**
  * 二级页面：单个下载任务详情，支持查看文件列表、直达三级播放器、手动重新汇报与删除选项。
@@ -96,8 +114,8 @@ fun DownloadDetailScreen(
             item {
                 GlassEmptyState(
                     icon = MiuixIcons.Symbol.Download.toImageVector(),
-                    title = "未找到任务详情",
-                    description = "该任务可能已被移除或引擎尚未刷新。",
+                    title = stringResource(Res.string.download_detail_not_found_title),
+                    description = stringResource(Res.string.download_detail_not_found_desc),
                     isDark = isDark,
                 )
             }
@@ -125,14 +143,14 @@ fun DownloadDetailScreen(
                         modifier = Modifier.fillMaxWidth(),
                     )
                     GlassKeyValueRow(
-                        "已下载 / 总大小",
+                        stringResource(Res.string.download_detail_size_label),
                         "${FormatUtils.formatBytes(task.progressBytes)} / ${FormatUtils.formatBytes(task.totalBytes)}",
                     )
                     GlassKeyValueRow(
-                        "实时速率",
+                        stringResource(Res.string.download_detail_speed_label),
                         "↓ ${FormatUtils.formatSpeed(task.downloadSpeedBytesPerSec)}  ↑ ${FormatUtils.formatSpeed(task.uploadSpeedBytesPerSec)}",
                     )
-                    GlassKeyValueRow("节点连接", "${task.connectedPeers} / ${task.totalPeers} Peers")
+                    GlassKeyValueRow(stringResource(Res.string.download_detail_peers_label), "${task.connectedPeers} / ${task.totalPeers} Peers")
                     GlassKeyValueRow("InfoHash", task.infoHash.take(16) + "…")
 
                     Row(
@@ -140,13 +158,13 @@ fun DownloadDetailScreen(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         PrimaryGlassButton(
-                            text = if (task.state == DownloadState.PAUSED) "继续下载" else "暂停下载",
+                            text = if (task.state == DownloadState.PAUSED) stringResource(Res.string.download_detail_resume_btn) else stringResource(Res.string.download_detail_pause_btn),
                             isDark = isDark,
                             onClick = { onTogglePause(task) },
                             modifier = Modifier.weight(1.2f),
                         )
                         SecondaryGlassButton(
-                            text = "删除",
+                            text = stringResource(Res.string.common_delete),
                             isDark = isDark,
                             tint = MiuixTheme.colorScheme.error,
                             onClick = { showDeleteDialog = true },
@@ -159,7 +177,7 @@ fun DownloadDetailScreen(
                         ) {
                             Icon(
                                 imageVector = MiuixIcons.Symbol.Refresh.toImageVector(),
-                                contentDescription = "重新汇报 Tracker",
+                                contentDescription = stringResource(Res.string.downloads_reannounce_action),
                                 tint = accent,
                             )
                         }
@@ -169,7 +187,7 @@ fun DownloadDetailScreen(
         }
 
         if (task.files.isNotEmpty()) {
-            item { GlassSectionHeader(title = "任务文件（视频点击即播）") }
+            item { GlassSectionHeader(title = stringResource(Res.string.download_detail_files_section)) }
             item {
                 GlassGroup(isDark = isDark) {
                     task.files.forEachIndexed { idx, file ->
@@ -198,7 +216,7 @@ fun DownloadDetailScreen(
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Icon(
                                     imageVector = MiuixIcons.Symbol.Play.toImageVector(),
-                                    contentDescription = "边下边播",
+                                    contentDescription = stringResource(Res.string.parse_stream_action),
                                     tint = accent,
                                     modifier = Modifier.size(20.dp),
                                 )
@@ -218,13 +236,13 @@ fun DownloadDetailScreen(
         GlassDialog(
             show = true,
             backdrop = pageBackdrop,
-            title = "删除下载任务",
-            summary = "选择仅从队列移除，或同时删除磁盘上的已下载文件。",
+            title = stringResource(Res.string.download_detail_delete_title),
+            summary = stringResource(Res.string.download_detail_delete_summary),
             onDismissRequest = { showDeleteDialog = false },
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 SecondaryGlassButton(
-                    text = "仅移除任务（保留文件）",
+                    text = stringResource(Res.string.download_detail_remove_only),
                     isDark = isDark,
                     onClick = {
                         showDeleteDialog = false
@@ -233,7 +251,7 @@ fun DownloadDetailScreen(
                     modifier = Modifier.fillMaxWidth(),
                 )
                 PrimaryGlassButton(
-                    text = "移除并删除本地文件",
+                    text = stringResource(Res.string.download_detail_remove_with_files),
                     isDark = isDark,
                     onClick = {
                         showDeleteDialog = false
@@ -242,7 +260,7 @@ fun DownloadDetailScreen(
                     modifier = Modifier.fillMaxWidth(),
                 )
                 SecondaryGlassButton(
-                    text = "取消",
+                    text = stringResource(Res.string.common_cancel),
                     isDark = isDark,
                     onClick = { showDeleteDialog = false },
                     modifier = Modifier.fillMaxWidth(),

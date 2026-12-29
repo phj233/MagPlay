@@ -1,5 +1,7 @@
 package top.phj233.magplay.util
 
+import top.phj233.magplay.i18n.I18n
+
 data class ParsedMagnetUri(
     val raw: String,
     val infoHash: String,
@@ -31,7 +33,7 @@ object MagnetUriParser {
     fun parse(input: String): Result<ParsedMagnetUri> {
         val raw = input.trim()
         if (!isMagnetLink(raw)) {
-            return Result.failure(IllegalArgumentException("请输入有效的 magnet: 磁力链接"))
+            return Result.failure(IllegalArgumentException(I18n.strings.errInvalidMagnetUri))
         }
 
         val query = raw.substring(MAGNET_PREFIX.length)
@@ -61,7 +63,7 @@ object MagnetUriParser {
         }
 
         val resolvedHash = infoHash?.takeIf { it.isNotBlank() }
-            ?: return Result.failure(IllegalArgumentException("磁力链接缺少有效的 info hash (xt)"))
+            ?: return Result.failure(IllegalArgumentException(I18n.strings.errMissingInfoHash))
 
         return Result.success(
             ParsedMagnetUri(

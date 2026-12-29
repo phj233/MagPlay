@@ -92,7 +92,7 @@ nlohmann::json probe_udp(const std::string& url, const std::array<uint8_t, 20>& 
     const std::string authority = slash == std::string::npos ? rest : rest.substr(0, slash);
     const auto colon = authority.rfind(':');
     if (colon == std::string::npos) {
-        return {{"url", url}, {"ok", false}, {"peers", 0}, {"error", "无效 UDP Tracker 端口"}};
+        return {{"url", url}, {"ok", false}, {"peers", 0}, {"error", "Invalid UDP tracker port"}};
     }
     const std::string host = authority.substr(0, colon);
     const std::string port = authority.substr(colon + 1);
@@ -102,13 +102,13 @@ nlohmann::json probe_udp(const std::string& url, const std::array<uint8_t, 20>& 
     hints.ai_socktype = SOCK_DGRAM;
     addrinfo* res = nullptr;
     if (getaddrinfo(host.c_str(), port.c_str(), &hints, &res) != 0 || !res) {
-        return {{"url", url}, {"ok", false}, {"peers", 0}, {"error", "DNS 解析失败"}};
+        return {{"url", url}, {"ok", false}, {"peers", 0}, {"error", "DNS resolution failed"}};
     }
 
     sock_t s = socket(res->ai_family, res->ai_socktype, res->ai_protocol);
     if (s == INVALID_SOCKET) {
         freeaddrinfo(res);
-        return {{"url", url}, {"ok", false}, {"peers", 0}, {"error", "创建 UDP Socket 失败"}};
+        return {{"url", url}, {"ok", false}, {"peers", 0}, {"error", "Failed to create UDP socket"}};
     }
 
 #ifdef _WIN32
@@ -132,7 +132,7 @@ nlohmann::json probe_udp(const std::string& url, const std::array<uint8_t, 20>& 
     if (cn < 16 || read_be32(conn_resp) != 0 || read_be32(conn_resp + 4) != 0x4D500101u) {
         close_sock(s);
         freeaddrinfo(res);
-        return {{"url", url}, {"ok", false}, {"peers", 0}, {"error", "UDP 连接超时或响应无效"}};
+        return {{"url", url}, {"ok", false}, {"peers", 0}, {"error", "UDP connect timed out or invalid response"}};
     }
     const uint64_t conn_id = read_be64(conn_resp + 8);
 
@@ -162,7 +162,7 @@ nlohmann::json probe_udp(const std::string& url, const std::array<uint8_t, 20>& 
         {"url", url},
         {"ok", ok},
         {"peers", peers},
-        {"error", ok ? nlohmann::json(nullptr) : nlohmann::json("UDP scrape 超时")},
+        {"error", ok ? nlohmann::json(nullptr) : nlohmann::json("UDP scrape timed out")},
     };
 }
 
@@ -170,7 +170,7 @@ nlohmann::json probe_http(const std::string& url, const std::array<uint8_t, 20>&
     const bool is_https = url.rfind("https://", 0) == 0;
 #ifndef MAGPLAY_HAS_OPENSSL
     if (is_https) {
-        return {{"url", url}, {"ok", false}, {"peers", 0}, {"error", "当前构建未启用 OpenSSL"}};
+        return {{"url", url}, {"ok", false}, {"peers", 0}, {"error", "OpenSSL not enabled in this build"}};
     }
 #endif
     const std::string scheme = is_https ? "https://" : "http://";
@@ -192,7 +192,7 @@ nlohmann::json probe_http(const std::string& url, const std::array<uint8_t, 20>&
     cli.set_follow_location(true);
     auto res = cli.Get(path);
     if (!res) {
-        return {{"url", url}, {"ok", false}, {"peers", 0}, {"error", "HTTP 请求失败或超时"}};
+        return {{"url", url}, {"ok", false}, {"peers", 0}, {"error", "HTTP request failed or timed out"}};
     }
     if (res->status < 200 || res->status >= 300) {
         return {{"url", url}, {"ok", false}, {"peers", 0}, {"error", "HTTP " + std::to_string(res->status)}};
@@ -225,7 +225,7 @@ nlohmann::json probe_trackers(const std::string& info_hash_hex, const std::vecto
             {"peers_found", 0},
             {"trackers_checked", 0},
             {"trackers_succeeded", 0},
-            {"message", "无效的 InfoHash"},
+            {"message", "Invalid InfoHash"},
             {"details", nlohmann::json::array()},
         };
     }
@@ -240,7 +240,7 @@ nlohmann::json probe_trackers(const std::string& info_hash_hex, const std::vecto
             if (url.rfind("http://", 0) == 0 || url.rfind("https://", 0) == 0) {
                 return probe_http(url, ih);
             }
-            return {{"url", url}, {"ok", false}, {"peers", 0}, {"error", "不支持的 Tracker 协议"}};
+            return {{"url", url}, {"ok", false}, {"peers", 0}, {"error", "Unsupported tracker protocol"}};
         }));
     }
 
@@ -262,7 +262,7 @@ nlohmann::json probe_trackers(const std::string& info_hash_hex, const std::vecto
         {"peers_found", total_peers},
         {"trackers_checked", static_cast<int>(trackers.size())},
         {"trackers_succeeded", succeeded},
-        {"message", "已完成真实并发探测（可用 " + std::to_string(succeeded) + "/" + std::to_string(trackers.size()) + "）"},
+        {"message", "Probe completed (" + std::to_string(succeeded) + "/" + std::to_string(trackers.size()) + " reachable)"},
         {"details", std::move(details)},
     };
 }

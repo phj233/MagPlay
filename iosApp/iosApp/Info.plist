@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleDevelopmentRegion</key>
-	<string>zh-Hans</string>
+	<string>en</string>
 	<key>CFBundleDisplayName</key>
 	<string>MagPlay</string>
 	<key>CFBundleExecutable</key>
@@ -47,7 +47,7 @@
 		<true/>
 	</dict>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>用于本地流媒体播放服务以及 LSD 局域网节点发现。</string>
+	<string>Used for the local HTTP streaming server and LSD peer discovery on your LAN.</string>
 	<key>UILaunchScreen</key>
 	<dict/>
 	<key>UISupportedInterfaceOrientations</key>

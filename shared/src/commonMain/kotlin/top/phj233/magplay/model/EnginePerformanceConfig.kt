@@ -98,16 +98,6 @@ data class EnginePerformanceConfig(
     }
 
     companion object {
-        val presetNames: List<String> = listOf("均衡（默认）", "极速下载", "边播低延迟", "省电轻量", "自定义")
-        val clientPresetNames: List<String> = listOf(
-            "MagPlay 0.6.0（默认）",
-            "qBittorrent/5.0.4",
-            "Transmission/4.0.6",
-            "BitComet/2.09",
-            "Deluge/2.1.1",
-            "自定义",
-        )
-
         fun fromPreset(index: Int, current: EnginePerformanceConfig = EnginePerformanceConfig()): EnginePerformanceConfig =
             when (index) {
                 4 -> current.copy(presetIndex = 4)

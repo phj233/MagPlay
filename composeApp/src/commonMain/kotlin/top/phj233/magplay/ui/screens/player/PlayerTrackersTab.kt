@@ -36,6 +36,15 @@ import top.yukonga.miuix.kmp.icon.symbol.Refresh
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
+import org.jetbrains.compose.resources.stringResource
+import top.phj233.magplay.generated.resources.Res
+import top.phj233.magplay.generated.resources.downloads_reannounce_action
+import top.phj233.magplay.generated.resources.player_tracker_add
+import top.phj233.magplay.generated.resources.player_tracker_auto_probe_hint
+import top.phj233.magplay.generated.resources.player_tracker_empty_desc
+import top.phj233.magplay.generated.resources.player_tracker_empty_title
+import top.phj233.magplay.generated.resources.player_tracker_enabled_count
+import top.phj233.magplay.generated.resources.player_tracker_probing_suffix
 
 @Composable
 internal fun PlayerTrackersTab(
@@ -51,8 +60,8 @@ internal fun PlayerTrackersTab(
 ) {
     val accent = MagPlayPalette.accent(isDark)
     val enabledCount = trackers.count { it.enabled }
-    val baseSummary = formatTrackerSummarySubtitle(trackers, defaultText = "修改后自动探测并更新节点")
-    val summarySubtitle = if (isProbing) "$baseSummary · 探测中…" else baseSummary
+    val baseSummary = formatTrackerSummarySubtitle(trackers, defaultText = stringResource(Res.string.player_tracker_auto_probe_hint))
+    val summarySubtitle = if (isProbing) "$baseSummary (${stringResource(Res.string.player_tracker_probing_suffix)})" else baseSummary
 
     Column(
         modifier = Modifier
@@ -75,7 +84,7 @@ internal fun PlayerTrackersTab(
                 )
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "已启用 $enabledCount / ${trackers.size}",
+                        text = stringResource(Res.string.player_tracker_enabled_count, enabledCount, trackers.size),
                         style = MiuixTheme.textStyles.body2.copy(fontWeight = FontWeight.SemiBold),
                         color = MiuixTheme.colorScheme.onBackground,
                     )
@@ -93,7 +102,7 @@ internal fun PlayerTrackersTab(
                 ) {
                     Icon(
                         imageVector = MiuixIcons.Symbol.Add.toImageVector(),
-                        contentDescription = "添加 Tracker",
+                        contentDescription = stringResource(Res.string.player_tracker_add),
                         tint = accent,
                         modifier = Modifier.size(18.dp),
                     )
@@ -106,7 +115,7 @@ internal fun PlayerTrackersTab(
                 ) {
                     Icon(
                         imageVector = MiuixIcons.Symbol.Refresh.toImageVector(),
-                        contentDescription = "重新汇报 Tracker",
+                        contentDescription = stringResource(Res.string.downloads_reannounce_action),
                         tint = MiuixTheme.colorScheme.onBackground,
                         modifier = Modifier.size(18.dp),
                     )
@@ -119,10 +128,10 @@ internal fun PlayerTrackersTab(
         if (trackers.isEmpty()) {
             GlassEmptyState(
                 icon = MiuixIcons.Symbol.Link.toImageVector(),
-                title = "暂无用户 Tracker",
-                description = "点击右上角 + 添加自定义 Tracker 以加速节点发现。",
+                title = stringResource(Res.string.player_tracker_empty_title),
+                description = stringResource(Res.string.player_tracker_empty_desc),
                 isDark = isDark,
-                actionText = "添加 Tracker",
+                actionText = stringResource(Res.string.player_tracker_add),
                 onAction = onAddClick,
             )
         } else {

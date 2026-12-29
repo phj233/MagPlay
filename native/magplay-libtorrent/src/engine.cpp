@@ -432,8 +432,8 @@ std::pair<bool, std::string> TorrentEngine::start(
         pack.set_str(lt::settings_pack::dht_bootstrap_nodes,
                      "dht.transmissionbt.com:6881,dht.libtorrent.org:25401,router.bittorrent.com:6881,router.utorrent.com:6881,dht.aelitis.com:6881,router.silotis.us:6881");
 
-        pack.set_str(lt::settings_pack::user_agent, cfg.client_name.empty() ? "MagPlay/0.6.0" : cfg.client_name);
-        pack.set_str(lt::settings_pack::peer_fingerprint, cfg.peer_id_prefix.size() == 8 ? cfg.peer_id_prefix : "-MP0600-");
+        pack.set_str(lt::settings_pack::user_agent, cfg.client_name.empty() ? "MagPlay/0.7.0" : cfg.client_name);
+        pack.set_str(lt::settings_pack::peer_fingerprint, cfg.peer_id_prefix.size() == 8 ? cfg.peer_id_prefix : "-MP0700-");
 
         session_ = std::make_shared<lt::session>(std::move(sparams));
         last_resume_save_ = std::chrono::steady_clock::now();
@@ -629,6 +629,42 @@ nlohmann::json TorrentEngine::get_player_state() const {
     copy["active"] = age_ms < 10000;
     copy["age_ms"] = age_ms;
     return copy;
+}
+
+void TorrentEngine::set_app_settings(const nlohmann::json& settings) {
+    std::lock_guard<std::mutex> lock(player_state_mu_);
+    app_settings_ = settings;
+    app_settings_updated_ = std::chrono::steady_clock::now();
+}
+
+nlohmann::json TorrentEngine::get_app_settings() const {
+    std::lock_guard<std::mutex> lock(player_state_mu_);
+    if (app_settings_.empty()) {
+        return {{"synced", false}};
+    }
+    auto copy = app_settings_;
+    const auto age_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now() - app_settings_updated_
+    ).count();
+    copy["synced"] = true;
+    copy["age_ms"] = age_ms;
+    return copy;
+}
+
+void TorrentEngine::enqueue_settings_patch(const nlohmann::json& patch) {
+    if (!patch.is_object() || patch.empty()) return;
+    std::lock_guard<std::mutex> lock(player_state_mu_);
+    pending_settings_patches_.push_back(patch);
+}
+
+nlohmann::json TorrentEngine::drain_settings_patches() {
+    std::lock_guard<std::mutex> lock(player_state_mu_);
+    if (pending_settings_patches_.empty()) {
+        return nlohmann::json::array();
+    }
+    auto drained = std::move(pending_settings_patches_);
+    pending_settings_patches_ = nlohmann::json::array();
+    return drained;
 }
 
 bool TorrentEngine::set_sequential_download(const std::string& id_or_hash, bool enabled) {
@@ -1103,20 +1139,20 @@ nlohmann::json TorrentEngine::add_torrent(const nlohmann::json& body, std::strin
     bool was_existing = false;
     const std::string magnet = body.value("uri", "");
     if (magnet.empty()) {
-        if (err_out) *err_out = "缺少 uri 参数";
+        if (err_out) *err_out = "Missing uri parameter";
         return {};
     }
 
     {
         std::lock_guard<std::mutex> lock(mu_);
         if (!session_) {
-            if (err_out) *err_out = "引擎未启动";
+            if (err_out) *err_out = "Engine not started";
             return {};
         }
         lt::error_code ec;
         lt::add_torrent_params atp = lt::parse_magnet_uri(magnet, ec);
         if (ec) {
-            if (err_out) *err_out = "磁链解析失败: " + ec.message();
+            if (err_out) *err_out = "Failed to parse magnet URI: " + ec.message();
             return {};
         }
         const std::string parsed_hex = sha1_hex(atp.info_hashes);
@@ -1161,7 +1197,7 @@ nlohmann::json TorrentEngine::add_torrent(const nlohmann::json& body, std::strin
         }
         h = session_->add_torrent(std::move(atp), ec);
         if (ec && !h.is_valid()) {
-            if (err_out) *err_out = "添加任务失败: " + ec.message();
+            if (err_out) *err_out = "Failed to add torrent: " + ec.message();
             return {};
         }
         // 已存在任务时主动连接新传入的 initial_peers
@@ -1191,7 +1227,7 @@ nlohmann::json TorrentEngine::add_torrent(const nlohmann::json& body, std::strin
 
     std::lock_guard<std::mutex> lock(mu_);
     if (!h.is_valid()) {
-        if (err_out) *err_out = "任务已失效";
+        if (err_out) *err_out = "Torrent handle invalidated";
         return {};
     }
     auto details = serialize_details(h, numeric_id);
@@ -1692,7 +1728,7 @@ nlohmann::json TorrentEngine::reannounce_torrent(
         return {
             {"ok", false},
             {"info_hash", info_hash_hex},
-            {"error", "未找到对应活跃任务"},
+            {"error", "No matching active torrent found"},
         };
     }
     for (const auto& tr : trackers) {
@@ -1743,7 +1779,7 @@ nlohmann::json TorrentEngine::reannounce_torrent(
         {"peers_found", peers_found},
         {"trackers_checked", checked},
         {"trackers_succeeded", succeeded},
-        {"message", "已触发 libtorrent 全量 Tracker + DHT 重新汇报（已汇报 " + std::to_string(succeeded) + "/" + std::to_string(checked) + "）"},
+        {"message", "Re-announced to libtorrent trackers & DHT (" + std::to_string(succeeded) + "/" + std::to_string(checked) + ")"},
         {"details", std::move(details)},
     };
 }

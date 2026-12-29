@@ -10,10 +10,21 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.getString
 import top.phj233.magplay.data.PlatformStorage
 import top.phj233.magplay.data.SettingsRepository
 import top.phj233.magplay.data.TrackerRepository
 import top.phj233.magplay.engine.TorrentEngine
+import top.phj233.magplay.generated.resources.Res
+import top.phj233.magplay.generated.resources.vm_delete_files_partial_failed
+import top.phj233.magplay.generated.resources.vm_history_deleted
+import top.phj233.magplay.generated.resources.vm_history_deleted_no_task
+import top.phj233.magplay.generated.resources.vm_history_deleted_with_files
+import top.phj233.magplay.generated.resources.vm_reannounce_failed
+import top.phj233.magplay.generated.resources.vm_remove_task_failed
+import top.phj233.magplay.generated.resources.vm_task_not_found_for_delete
+import top.phj233.magplay.generated.resources.vm_task_removed_only_record
+import top.phj233.magplay.generated.resources.vm_task_removed_with_files
 import top.phj233.magplay.model.DownloadTask
 import top.phj233.magplay.util.SessionPathUtils
 
@@ -68,9 +79,9 @@ class DownloadsViewModel(
                 idOrHash = task.infoHash.ifBlank { task.id.toString() },
                 knownTask = task,
                 deleteFiles = deleteFiles,
-                successWithFiles = "已移除任务并清理本地文件",
-                successOnlyRecord = "已仅从队列移除任务",
-                notFoundMessage = "任务已不在队列中，未能定位文件",
+                successWithFiles = getString(Res.string.vm_task_removed_with_files),
+                successOnlyRecord = getString(Res.string.vm_task_removed_only_record),
+                notFoundMessage = getString(Res.string.vm_task_not_found_for_delete),
             )
             _uiState.update { it.copy(message = message) }
             refreshNow()
@@ -80,16 +91,16 @@ class DownloadsViewModel(
     fun deleteByHash(infoHash: String, deleteFiles: Boolean, onDone: (String) -> Unit) {
         viewModelScope.launch {
             if (!deleteFiles) {
-                onDone("已删除历史记录")
+                onDone(getString(Res.string.vm_history_deleted))
                 return@launch
             }
             val message = removeTaskAndFiles(
                 idOrHash = infoHash,
                 knownTask = null,
                 deleteFiles = true,
-                successWithFiles = "已删除记录并清理本地文件",
-                successOnlyRecord = "已删除历史记录",
-                notFoundMessage = "已删除记录（引擎中暂无对应下载任务）",
+                successWithFiles = getString(Res.string.vm_history_deleted_with_files),
+                successOnlyRecord = getString(Res.string.vm_history_deleted),
+                notFoundMessage = getString(Res.string.vm_history_deleted_no_task),
             )
             onDone(message)
             refreshNow()
@@ -110,7 +121,7 @@ class DownloadsViewModel(
         if (!deleteFiles) {
             return engine.deleteTask(idOrHash, deleteFiles = false).fold(
                 onSuccess = { successOnlyRecord },
-                onFailure = { err -> err.message ?: "移除任务失败" },
+                onFailure = { err -> err.message ?: getString(Res.string.vm_remove_task_failed) },
             )
         }
         // 删除前先抓取任务目录与文件清单，避免 libtorrent 静默忽略删文件错误或迁移后路径失配
@@ -127,7 +138,7 @@ class DownloadsViewModel(
             protectedRootDir = currentDir,
         )
         return when {
-            diskRes.isFailure -> diskRes.exceptionOrNull()?.message ?: "部分本地文件未能删除"
+            diskRes.isFailure -> diskRes.exceptionOrNull()?.message ?: getString(Res.string.vm_delete_files_partial_failed)
             engineRes.isFailure && (diskRes.getOrDefault(0) > 0) -> successWithFiles
             engineRes.isFailure -> notFoundMessage
             else -> successWithFiles
@@ -141,7 +152,10 @@ class DownloadsViewModel(
                     trackerRepository.recordAnnounceResults(report.details)
                     _uiState.update { it.copy(message = report.message) }
                 }
-                .onFailure { err -> _uiState.update { it.copy(message = err.message ?: "汇报失败") } }
+                .onFailure { err ->
+                    val fallback = getString(Res.string.vm_reannounce_failed)
+                    _uiState.update { it.copy(message = err.message ?: fallback) }
+                }
         }
     }
 

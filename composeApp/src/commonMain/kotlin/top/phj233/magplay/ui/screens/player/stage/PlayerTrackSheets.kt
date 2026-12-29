@@ -14,6 +14,13 @@ import top.phj233.magplay.ui.player.MediaTrackInfo
 import top.phj233.magplay.util.FormatUtils
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import org.jetbrains.compose.resources.stringResource
+import top.phj233.magplay.generated.resources.Res
+import top.phj233.magplay.generated.resources.player_audio_empty_hint
+import top.phj233.magplay.generated.resources.player_audio_supported
+import top.phj233.magplay.generated.resources.player_audio_unsupported
+import top.phj233.magplay.generated.resources.player_playing_prefix
+import top.phj233.magplay.generated.resources.player_speed_normal
 
 /**
  * 音轨切换内容。
@@ -27,7 +34,7 @@ internal fun PlayerAudioContent(
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (audioTracks.isEmpty()) {
             Text(
-                text = "暂未检测到可切换音轨。",
+                text = stringResource(Res.string.player_audio_empty_hint),
                 style = MiuixTheme.textStyles.footnote1,
                 color = Color.White.copy(alpha = 0.65f),
                 modifier = Modifier.padding(4.dp),
@@ -36,7 +43,7 @@ internal fun PlayerAudioContent(
             audioTracks.forEach { track ->
                 PlayerOverlayOptionRow(
                     title = track.label,
-                    subtitle = if (track.isSupported) "系统解码器支持" else "可能缺少对应音频解码器（如 DTS/EAC3）",
+                    subtitle = if (track.isSupported) stringResource(Res.string.player_audio_supported) else stringResource(Res.string.player_audio_unsupported),
                     selected = track.isSelected,
                     onClick = {
                         onSelectAudio(track)
@@ -60,7 +67,7 @@ internal fun PlayerSpeedContent(
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         PlayerConfig.playbackSpeedOptions.forEach { speed ->
             val selected = abs(currentSpeed - speed) < 0.05f
-            val label = if (speed == 1.0f) "1.0x（正常）" else "${speed}x"
+            val label = if (speed == 1.0f) stringResource(Res.string.player_speed_normal) else "${speed}x"
             PlayerOverlayOptionRow(
                 title = label,
                 selected = selected,
@@ -88,7 +95,7 @@ internal fun PlayerEpisodesContent(
             val active = video.index == currentFileIndex
             PlayerOverlayOptionRow(
                 title = video.name,
-                subtitle = if (active) "正在播放 · ${FormatUtils.formatBytes(video.size)}" else FormatUtils.formatBytes(video.size),
+                subtitle = if (active) stringResource(Res.string.player_playing_prefix, FormatUtils.formatBytes(video.size)) else FormatUtils.formatBytes(video.size),
                 selected = active,
                 onClick = {
                     if (!active) onSelectEpisode(video)

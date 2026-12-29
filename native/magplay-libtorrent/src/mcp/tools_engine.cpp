@@ -9,7 +9,7 @@ namespace magplay::mcp {
 void register_engine_tools(std::vector<ToolDef>& out) {
     out.push_back({
         "get_engine_status",
-        "获取 MagPlay 内嵌 libtorrent 引擎状态、端口、总速率与当前生效的协议配置。",
+        "Get MagPlay embedded libtorrent engine status, port, aggregate throughput, and active protocol configuration.",
         {{"type", "object"}, {"properties", nlohmann::json::object()}},
         [](TorrentEngine& eng, const nlohmann::json&) {
             const auto cfg = eng.current_config();
@@ -64,7 +64,7 @@ void register_engine_tools(std::vector<ToolDef>& out) {
 
     out.push_back({
         "get_server_endpoints",
-        "返回当前本地回环 HTTP/MCP 地址、常用端点与 adb forward 转发命令。",
+        "Return local loopback HTTP/MCP URLs, routes, and adb forward command.",
         {{"type", "object"}, {"properties", nlohmann::json::object()}},
         [](TorrentEngine& eng, const nlohmann::json&) {
             const int p = eng.port();
@@ -82,6 +82,7 @@ void register_engine_tools(std::vector<ToolDef>& out) {
                     "GET /torrents/{id}/haves",
                     "GET /torrents/{id}/stream/{file_index}",
                     "POST /debug/player_state",
+                    "POST /debug/app_settings",
                     "GET|POST /mcp"
                 })}
             });
@@ -90,7 +91,7 @@ void register_engine_tools(std::vector<ToolDef>& out) {
 
     out.push_back({
         "diagnose_network",
-        "执行 IPv6 / 私网 CGNAT IPv4 / STUN 外网映射与可达性诊断。",
+        "Run IPv6, private/CGNAT IPv4, and STUN external mapping reachability diagnostics.",
         {{"type", "object"}, {"properties", nlohmann::json::object()}},
         [](TorrentEngine&, const nlohmann::json&) {
             return ok_json(diagnose_network());
@@ -99,7 +100,7 @@ void register_engine_tools(std::vector<ToolDef>& out) {
 
     out.push_back({
         "notify_network_changed",
-        "手动触发网络切换重同步（重新绑定 socket 并向活跃 Tracker 重新汇报，内部 5s 节流）。",
+        "Trigger a throttled (5s) network-change resync (rebind sockets and re-announce active trackers).",
         {{"type", "object"}, {"properties", nlohmann::json::object()}},
         [](TorrentEngine& eng, const nlohmann::json&) {
             const bool triggered = eng.notify_network_changed();
@@ -109,12 +110,12 @@ void register_engine_tools(std::vector<ToolDef>& out) {
 
     out.push_back({
         "set_speed_limits",
-        "热更新全局下载与上传限速（KB/s，0 为不限速），无需重启引擎。",
+        "Hot-update global download and upload speed limits (KB/s, 0 = unlimited) without restarting the engine.",
         {
             {"type", "object"},
             {"properties", {
-                {"download_kbps", {{"type", "integer"}, {"description", "下载限速 KB/s，0 不限速"}}},
-                {"upload_kbps", {{"type", "integer"}, {"description", "上传限速 KB/s，0 不限速"}}}
+                {"download_kbps", {{"type", "integer"}, {"description", "Download limit in KB/s (0 = unlimited)"}}},
+                {"upload_kbps", {{"type", "integer"}, {"description", "Upload limit in KB/s (0 = unlimited)"}}}
             }}
         },
         [](TorrentEngine& eng, const nlohmann::json& args) {

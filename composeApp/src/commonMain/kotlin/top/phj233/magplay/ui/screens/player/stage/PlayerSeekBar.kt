@@ -42,6 +42,9 @@ import kotlin.math.roundToInt
 import top.phj233.magplay.util.FormatUtils
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import org.jetbrains.compose.resources.stringResource
+import top.phj233.magplay.generated.resources.Res
+import top.phj233.magplay.generated.resources.player_preview_frame
 
 /**
  * 纤细视频进度条（底轨 + 缓冲轨 + 已播轨 + 拖拽圆点），
@@ -195,7 +198,7 @@ internal fun SeekPreviewBubble(
             ) {
                 Image(
                     bitmap = frame,
-                    contentDescription = "预览帧",
+                    contentDescription = stringResource(Res.string.player_preview_frame),
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),
                 )

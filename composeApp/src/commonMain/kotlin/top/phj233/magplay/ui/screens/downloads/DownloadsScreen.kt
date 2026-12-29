@@ -44,6 +44,28 @@ import top.yukonga.miuix.kmp.icon.symbol.Refresh
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
+import org.jetbrains.compose.resources.stringResource
+import top.phj233.magplay.generated.resources.Res
+import top.phj233.magplay.generated.resources.downloads_empty_desc
+import top.phj233.magplay.generated.resources.downloads_empty_title
+import top.phj233.magplay.generated.resources.downloads_filter_active
+import top.phj233.magplay.generated.resources.downloads_filter_all
+import top.phj233.magplay.generated.resources.downloads_filter_completed
+import top.phj233.magplay.generated.resources.downloads_filter_empty_desc
+import top.phj233.magplay.generated.resources.downloads_filter_empty_title
+import top.phj233.magplay.generated.resources.downloads_filter_paused
+import top.phj233.magplay.generated.resources.downloads_header_hint
+import top.phj233.magplay.generated.resources.downloads_pause_action
+import top.phj233.magplay.generated.resources.downloads_reannounce_action
+import top.phj233.magplay.generated.resources.downloads_refresh_queue
+import top.phj233.magplay.generated.resources.downloads_resume_action
+import top.phj233.magplay.generated.resources.downloads_state_completed
+import top.phj233.magplay.generated.resources.downloads_state_downloading
+import top.phj233.magplay.generated.resources.downloads_state_error_fallback
+import top.phj233.magplay.generated.resources.downloads_state_initializing
+import top.phj233.magplay.generated.resources.downloads_state_paused
+import top.phj233.magplay.generated.resources.downloads_total_down_speed
+import top.phj233.magplay.generated.resources.downloads_upload_tasks_count
 
 @Composable
 fun DownloadsScreen(
@@ -96,7 +118,7 @@ fun DownloadsScreen(
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
-                                text = "总下载速率",
+                                text = stringResource(Res.string.downloads_total_down_speed),
                                 style = MiuixTheme.textStyles.footnote2,
                                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                             )
@@ -108,7 +130,7 @@ fun DownloadsScreen(
                         }
                         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
-                                text = "上传 · ${tasks.size} 个任务",
+                                text = stringResource(Res.string.downloads_upload_tasks_count, tasks.size),
                                 style = MiuixTheme.textStyles.footnote2,
                                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                             )
@@ -124,7 +146,7 @@ fun DownloadsScreen(
 
             item {
                 MagPlayGlassSegmentedTabRow(
-                    tabs = listOf("全部", "进行中", "已暂停", "已完成"),
+                    tabs = listOf(stringResource(Res.string.downloads_filter_all), stringResource(Res.string.downloads_filter_active), stringResource(Res.string.downloads_filter_paused), stringResource(Res.string.downloads_filter_completed)),
                     selectedIndex = filterIndex,
                     onSelect = { filterIndex = it },
                     isDark = isDark,
@@ -138,30 +160,26 @@ fun DownloadsScreen(
             item {
                 GlassEmptyState(
                     icon = MiuixIcons.Symbol.Download.toImageVector(),
-                    title = if (tasks.isEmpty()) "下载队列为空" else "当前筛选无任务",
-                    description = if (tasks.isEmpty()) {
-                        "解析磁力链接后点击下载或边下边播，任务会实时出现在这里。"
-                    } else {
-                        "可切换到其他状态分类查看全部任务。"
-                    },
+                    title = if (tasks.isEmpty()) stringResource(Res.string.downloads_empty_title) else stringResource(Res.string.downloads_filter_empty_title),
+                    description = if (tasks.isEmpty()) stringResource(Res.string.downloads_empty_desc) else stringResource(Res.string.downloads_filter_empty_desc),
                     isDark = isDark,
-                    actionText = "刷新队列",
+                    actionText = stringResource(Res.string.downloads_refresh_queue),
                     onAction = onRefresh,
                 )
             }
         } else {
             item {
-                GlassSectionHeader(title = "点击任务查看详情与文件列表")
+                GlassSectionHeader(title = stringResource(Res.string.downloads_header_hint))
             }
             item {
                 GlassGroup(isDark = isDark) {
                     filtered.forEachIndexed { index, task ->
                         val statusText = when (task.state) {
-                            DownloadState.INITIALIZING -> "初始化中"
-                            DownloadState.DOWNLOADING -> "下载中"
-                            DownloadState.PAUSED -> "已暂停"
-                            DownloadState.COMPLETED -> "已完成"
-                            DownloadState.ERROR -> task.error ?: "出错"
+                            DownloadState.INITIALIZING -> stringResource(Res.string.downloads_state_initializing)
+                            DownloadState.DOWNLOADING -> stringResource(Res.string.downloads_state_downloading)
+                            DownloadState.PAUSED -> stringResource(Res.string.downloads_state_paused)
+                            DownloadState.COMPLETED -> stringResource(Res.string.downloads_state_completed)
+                            DownloadState.ERROR -> task.error ?: stringResource(Res.string.downloads_state_error_fallback)
                         }
                         val statusColor = when (task.state) {
                             DownloadState.COMPLETED -> MagPlayPalette.success(isDark)
@@ -189,7 +207,7 @@ fun DownloadsScreen(
                                         color = MiuixTheme.colorScheme.onBackground,
                                     )
                                     Text(
-                                        text = "$statusText · ${FormatUtils.formatPercent(task.progress)} · ${task.connectedPeers}/${task.totalPeers} Peers",
+                                        text = "$statusText  ${FormatUtils.formatPercent(task.progress)}  ${task.connectedPeers}/${task.totalPeers} Peers",
                                         style = MiuixTheme.textStyles.footnote2,
                                         color = statusColor,
                                     )
@@ -207,7 +225,7 @@ fun DownloadsScreen(
                                         } else {
                                             MiuixIcons.Symbol.Pause.toImageVector()
                                         },
-                                        contentDescription = if (task.state == DownloadState.PAUSED) "继续" else "暂停",
+                                        contentDescription = if (task.state == DownloadState.PAUSED) stringResource(Res.string.downloads_resume_action) else stringResource(Res.string.downloads_pause_action),
                                         tint = MiuixTheme.colorScheme.onBackground,
                                         modifier = Modifier.size(18.dp),
                                     )
@@ -221,7 +239,7 @@ fun DownloadsScreen(
                                 ) {
                                     Icon(
                                         imageVector = MiuixIcons.Symbol.Refresh.toImageVector(),
-                                        contentDescription = "重新汇报 Tracker",
+                                        contentDescription = stringResource(Res.string.downloads_reannounce_action),
                                         tint = accent,
                                         modifier = Modifier.size(18.dp),
                                     )

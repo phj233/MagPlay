@@ -27,6 +27,11 @@ import top.yukonga.miuix.kmp.icon.symbol.Delete
 import top.yukonga.miuix.kmp.icon.symbol.Edit
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import org.jetbrains.compose.resources.stringResource
+import top.phj233.magplay.generated.resources.Res
+import top.phj233.magplay.generated.resources.common_delete
+import top.phj233.magplay.generated.resources.common_edit
+import top.phj233.magplay.generated.resources.home_file_count
 
 @Composable
 internal fun HistoryRow(
@@ -68,9 +73,9 @@ internal fun HistoryRow(
             Text(
                 text = buildList {
                     if (entry.totalSize > 0L) add(FormatUtils.formatBytes(entry.totalSize))
-                    if (entry.fileCount > 0) add("${entry.fileCount} 文件")
+                    if (entry.fileCount > 0) add(stringResource(Res.string.home_file_count, entry.fileCount))
                     add(entry.infoHash.take(12))
-                }.joinToString(" · "),
+                }.joinToString("  "),
                 style = MiuixTheme.textStyles.footnote2,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             )
@@ -84,7 +89,7 @@ internal fun HistoryRow(
         ) {
             Icon(
                 imageVector = MiuixIcons.Symbol.Edit.toImageVector(),
-                contentDescription = "编辑",
+                contentDescription = stringResource(Res.string.common_edit),
                 tint = MiuixTheme.colorScheme.onBackground,
                 modifier = Modifier.size(18.dp),
             )
@@ -98,7 +103,7 @@ internal fun HistoryRow(
         ) {
             Icon(
                 imageVector = MiuixIcons.Symbol.Delete.toImageVector(),
-                contentDescription = "删除",
+                contentDescription = stringResource(Res.string.common_delete),
                 tint = MiuixTheme.colorScheme.error,
                 modifier = Modifier.size(18.dp),
             )

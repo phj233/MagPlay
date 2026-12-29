@@ -10,7 +10,7 @@ namespace magplay::mcp {
 void register_torrent_tools(std::vector<ToolDef>& out) {
     out.push_back({
         "list_torrents",
-        "列出所有磁力任务的紧凑摘要（id、hash、名称、状态、进度、实时速率、连接数）。",
+        "List compact summaries of all torrents (id, info_hash, name, state, progress, speeds, peer counts).",
         {{"type", "object"}, {"properties", nlohmann::json::object()}},
         [](TorrentEngine& eng, const nlohmann::json&) {
             const auto raw = eng.list_torrents();
@@ -53,14 +53,14 @@ void register_torrent_tools(std::vector<ToolDef>& out) {
 
     out.push_back({
         "add_magnet",
-        "解析或添加磁力链接（list_only=true 仅拉取元数据并自动清理临时任务）。",
+        "Parse or add a magnet link (list_only=true fetches metadata without starting downloads).",
         {
             {"type", "object"},
             {"required", nlohmann::json::array({"magnet"})},
             {"properties", {
-                {"magnet", {{"type", "string"}, {"description", "magnet:?xt=... 链接"}}},
-                {"list_only", {{"type", "boolean"}, {"description", "是否仅解析元数据不开始下载"}}},
-                {"overwrite", {{"type", "boolean"}, {"description", "是否覆盖已有任务"}}},
+                {"magnet", {{"type", "string"}, {"description", "magnet:?xt=... URI"}}},
+                {"list_only", {{"type", "boolean"}, {"description", "Fetch metadata only without downloading"}}},
+                {"overwrite", {{"type", "boolean"}, {"description", "Overwrite existing task"}}},
                 {"only_files", {{"type", "array"}, {"items", {{"type", "integer"}}}}}
             }}
         },
@@ -84,12 +84,12 @@ void register_torrent_tools(std::vector<ToolDef>& out) {
 
     out.push_back({
         "get_torrent_files",
-        "获取指定任务的文件列表、索引、大小、勾选状态与本地流媒体 URL。",
+        "Get file list, indices, sizes, selection state, and local stream URLs for a torrent.",
         {
             {"type", "object"},
             {"required", nlohmann::json::array({"id"})},
             {"properties", {
-                {"id", {{"type", "string"}, {"description", "任务数字 ID 或 info_hash"}}}
+                {"id", {{"type", "string"}, {"description", "Numeric task ID or info_hash"}}}
             }}
         },
         [](TorrentEngine& eng, const nlohmann::json& args) {
@@ -123,7 +123,7 @@ void register_torrent_tools(std::vector<ToolDef>& out) {
 
     out.push_back({
         "update_only_files",
-        "更新指定任务勾选下载的文件索引列表。",
+        "Update the selected file indices for a torrent.",
         {
             {"type", "object"},
             {"required", nlohmann::json::array({"id", "only_files"})},
@@ -147,7 +147,7 @@ void register_torrent_tools(std::vector<ToolDef>& out) {
 
     out.push_back({
         "control_torrent",
-        "控制任务生命周期：pause / resume / delete。",
+        "Control torrent lifecycle: pause / resume / delete.",
         {
             {"type", "object"},
             {"required", nlohmann::json::array({"id", "action"})},
@@ -172,7 +172,7 @@ void register_torrent_tools(std::vector<ToolDef>& out) {
 
     out.push_back({
         "set_sequential_mode",
-        "实时开关指定任务的 libtorrent sequential_download（顺序下载）标志。",
+        "Toggle libtorrent sequential_download flag on a torrent.",
         {
             {"type", "object"},
             {"required", nlohmann::json::array({"id", "enabled"})},
@@ -191,7 +191,7 @@ void register_torrent_tools(std::vector<ToolDef>& out) {
 
     out.push_back({
         "set_piece_priority",
-        "调试用：手动调整指定分片区间 [start_piece, end_piece] 的下载优先级（0=跳过, 4=默认, 6=高, 7=最高）。",
+        "Debug: set download priority for pieces [start_piece, end_piece] (0=skip, 4=default, 6=high, 7=top).",
         {
             {"type", "object"},
             {"required", nlohmann::json::array({"id", "start_piece", "end_piece", "priority"})},

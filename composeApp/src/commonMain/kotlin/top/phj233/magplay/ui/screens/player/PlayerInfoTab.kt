@@ -13,6 +13,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
+import org.jetbrains.compose.resources.stringResource
+import top.phj233.magplay.generated.resources.Res
+import top.phj233.magplay.generated.resources.player_info_contiguous_approx
+import top.phj233.magplay.generated.resources.player_info_contiguous_only
 import top.phj233.magplay.ui.components.GlassGroup
 import top.phj233.magplay.ui.components.GlassKeyValueRow
 import top.phj233.magplay.ui.components.PrimaryGlassButton
@@ -28,6 +32,21 @@ import top.yukonga.miuix.kmp.icon.symbol.Refresh
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
+import top.phj233.magplay.generated.resources.player_info_buffered
+import top.phj233.magplay.generated.resources.player_info_contiguous_label
+import top.phj233.magplay.generated.resources.player_info_copy_stream_url
+import top.phj233.magplay.generated.resources.player_info_eta
+import top.phj233.magplay.generated.resources.player_info_live_down
+import top.phj233.magplay.generated.resources.player_info_live_up
+import top.phj233.magplay.generated.resources.player_info_peer_pool_label
+import top.phj233.magplay.generated.resources.player_info_peer_pool_value
+import top.phj233.magplay.generated.resources.player_info_peer_state_label
+import top.phj233.magplay.generated.resources.player_info_peer_state_value
+import top.phj233.magplay.generated.resources.player_info_reannounce
+import top.phj233.magplay.generated.resources.player_info_session_fetched_label
+import top.phj233.magplay.generated.resources.player_info_session_fetched_value
+import top.phj233.magplay.generated.resources.player_info_size_label
+import top.phj233.magplay.generated.resources.player_info_upload_ratio_label
 
 @Composable
 internal fun PlayerInfoTab(
@@ -59,14 +78,14 @@ internal fun PlayerInfoTab(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 PlayerMetricTile(
-                    label = "实时下载",
+                    label = stringResource(Res.string.player_info_live_down),
                     value = "↓ ${FormatUtils.formatSpeed(task?.downloadSpeedBytesPerSec ?: 0L)}",
                     valueColor = MagPlayPalette.success(isDark),
                     isDark = isDark,
                     modifier = Modifier.weight(1f),
                 )
                 PlayerMetricTile(
-                    label = "实时上传",
+                    label = stringResource(Res.string.player_info_live_up),
                     value = "↑ ${FormatUtils.formatSpeed(task?.uploadSpeedBytesPerSec ?: 0L)}",
                     valueColor = MiuixTheme.colorScheme.onBackground,
                     isDark = isDark,
@@ -80,14 +99,14 @@ internal fun PlayerInfoTab(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 PlayerMetricTile(
-                    label = "已缓冲",
+                    label = stringResource(Res.string.player_info_buffered),
                     value = FormatUtils.formatPercent(task?.progress ?: 0f),
                     valueColor = accent,
                     isDark = isDark,
                     modifier = Modifier.weight(1f),
                 )
                 PlayerMetricTile(
-                    label = "剩余时间",
+                    label = stringResource(Res.string.player_info_eta),
                     value = task?.etaText?.ifBlank { "—" } ?: "—",
                     valueColor = MiuixTheme.colorScheme.onBackground,
                     isDark = isDark,
@@ -132,23 +151,23 @@ internal fun PlayerInfoTab(
                             modifier = Modifier.fillMaxWidth(),
                         )
                         GlassKeyValueRow(
-                            label = "已下载 / 总大小",
+                            label = stringResource(Res.string.player_info_size_label),
                             value = "${FormatUtils.formatBytes(task.progressBytes)} / ${FormatUtils.formatBytes(task.totalBytes)}",
                             valueColor = MiuixTheme.colorScheme.onBackground,
                         )
                         GlassKeyValueRow(
-                            label = "已上传 / 分享率",
-                            value = "${FormatUtils.formatBytes(task.uploadedBytes)} · $ratio",
+                            label = stringResource(Res.string.player_info_upload_ratio_label),
+                            value = "${FormatUtils.formatBytes(task.uploadedBytes)} ($ratio)",
                             valueColor = MiuixTheme.colorScheme.onBackground,
                         )
                         GlassKeyValueRow(
-                            label = "节点状态",
-                            value = "活跃 ${task.connectedPeers} · 做种 ${task.seeders} · 连接中 ${task.connectingPeers}",
+                            label = stringResource(Res.string.player_info_peer_state_label),
+                            value = stringResource(Res.string.player_info_peer_state_value, task.connectedPeers, task.seeders, task.connectingPeers),
                             valueColor = accent,
                         )
                         GlassKeyValueRow(
-                            label = "节点池",
-                            value = "排队 ${task.queuedPeers} · 已发现 ${task.totalPeers} · 断开 ${task.deadPeers}",
+                            label = stringResource(Res.string.player_info_peer_pool_label),
+                            value = stringResource(Res.string.player_info_peer_pool_value, task.queuedPeers, task.totalPeers, task.deadPeers),
                             valueColor = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         )
                         if (pieceMap != null && pieceMap.totalPieces > 0) {
@@ -165,20 +184,21 @@ internal fun PlayerInfoTab(
                             } else {
                                 0L
                             }
+                            val approxText = approxBytes.takeIf { it > 0L }?.let(FormatUtils::formatBytes)
                             GlassKeyValueRow(
-                                label = "连续可播缓冲",
-                                value = if (approxBytes > 0L) {
-                                    "$contiguous 块（约 ${FormatUtils.formatBytes(approxBytes)}）"
+                                label = stringResource(Res.string.player_info_contiguous_label),
+                                value = if (approxText != null) {
+                                    stringResource(Res.string.player_info_contiguous_approx, contiguous, approxText)
                                 } else {
-                                    "$contiguous 块"
+                                    stringResource(Res.string.player_info_contiguous_only, contiguous)
                                 },
                                 valueColor = if (contiguous > 0) MagPlayPalette.success(isDark) else MiuixTheme.colorScheme.onSurfaceVariantSummary,
                             )
                         }
                         if (task.fetchedBytes > 0L) {
                             GlassKeyValueRow(
-                                label = "本次会话已拉取",
-                                value = "${FormatUtils.formatBytes(task.fetchedBytes)}（校验 ${task.checkedPieces} 块）",
+                                label = stringResource(Res.string.player_info_session_fetched_label),
+                                value = stringResource(Res.string.player_info_session_fetched_value, FormatUtils.formatBytes(task.fetchedBytes), task.checkedPieces),
                                 valueColor = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                             )
                         }
@@ -198,14 +218,14 @@ internal fun PlayerInfoTab(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 SecondaryGlassButton(
-                    text = "复制流地址",
+                    text = stringResource(Res.string.player_info_copy_stream_url),
                     icon = MiuixIcons.Symbol.Copy.toImageVector(),
                     isDark = isDark,
                     onClick = onCopyUrl,
                     modifier = Modifier.weight(1f),
                 )
                 PrimaryGlassButton(
-                    text = "重新汇报",
+                    text = stringResource(Res.string.player_info_reannounce),
                     icon = MiuixIcons.Symbol.Refresh.toImageVector(),
                     isDark = isDark,
                     onClick = onReannounce,

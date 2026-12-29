@@ -28,10 +28,32 @@ import androidx.compose.ui.unit.dp
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
-import kotlinx.coroutines.delay
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import org.jetbrains.compose.resources.getString
+import org.jetbrains.compose.resources.rememberResourceEnvironment
+import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
+import top.phj233.magplay.generated.resources.Res
+import top.phj233.magplay.generated.resources.common_back
+import top.phj233.magplay.generated.resources.nav_downloads
+import top.phj233.magplay.generated.resources.nav_history
+import top.phj233.magplay.generated.resources.nav_parse
+import top.phj233.magplay.generated.resources.nav_settings
+import top.phj233.magplay.generated.resources.title_about_engine
+import top.phj233.magplay.generated.resources.title_download_detail
+import top.phj233.magplay.generated.resources.title_downloads
+import top.phj233.magplay.generated.resources.title_engine_performance
+import top.phj233.magplay.generated.resources.title_glass_appearance
+import top.phj233.magplay.generated.resources.title_history
+import top.phj233.magplay.generated.resources.title_home
+import top.phj233.magplay.generated.resources.title_parse_detail
+import top.phj233.magplay.generated.resources.title_player_settings
+import top.phj233.magplay.generated.resources.title_settings
+import top.phj233.magplay.generated.resources.title_tracker_manager
+import top.phj233.magplay.generated.resources.title_video_player
 import top.phj233.magplay.ui.state.EngineSessionController
 import top.phj233.magplay.ui.components.GlassGroup
 import top.phj233.magplay.ui.platform.DeepLinkBridge
@@ -119,13 +141,18 @@ fun MagPlayApp() {
         },
     )
 
-    val navItems = remember {
-        listOf(
-            GlassNavigationItem(MiuixIcons.Symbol.Search.toImageVector(), "解析"),
-            GlassNavigationItem(MiuixIcons.Symbol.Recent.toImageVector(), "历史"),
-            GlassNavigationItem(MiuixIcons.Symbol.Download.toImageVector(), "下载"),
-            GlassNavigationItem(MiuixIcons.Symbol.Settings.toImageVector(), "设置"),
-        )
+    // 引擎运行时双向同步应用设置快照，并应用来自 MCP update_app_settings 的补丁
+    val engineBaseUrl = magnetVm.streamBaseUrl()
+    LaunchedEffect(engineBaseUrl, settings, trackers) {
+        if (engineBaseUrl == null) return@LaunchedEffect
+        settingsVm.syncWithMcp()
+    }
+    LaunchedEffect(engineBaseUrl) {
+        if (engineBaseUrl == null) return@LaunchedEffect
+        while (isActive) {
+            delay(1.5.seconds)
+            settingsVm.syncWithMcp()
+        }
     }
 
     val activeToast = localToast ?: magnetState.toastMessage ?: downloadsState.message ?: settingsMessage
@@ -137,23 +164,6 @@ fun MagPlayApp() {
             downloadsVm.consumeMessage()
             settingsVm.consumeMessage()
         }
-    }
-
-    val pageTitle = when (currentRoute) {
-        AppRoute.Root -> when (selectedTab) {
-            0 -> "MagPlay"
-            1 -> "历史"
-            2 -> "下载"
-            else -> "设置"
-        }
-        is AppRoute.ParseDetail -> "解析结果"
-        is AppRoute.DownloadDetail -> "任务详情"
-        AppRoute.TrackerManager -> "Tracker 管理"
-        AppRoute.EnginePerformance -> "并发与性能"
-        AppRoute.GlassAppearance -> "Glass 外观预览"
-        AppRoute.PlayerSettings -> "播放与手势"
-        AppRoute.AboutEngine -> "关于与引擎"
-        is AppRoute.VideoPlayer -> "边下边播"
     }
 
     val openParse: (String) -> Unit = { link ->
@@ -174,16 +184,42 @@ fun MagPlayApp() {
         magnetVm.parse(link)
     }
 
-    val pendingNotice by DeepLinkBridge.pendingNotice.collectAsState()
-    LaunchedEffect(pendingNotice) {
-        val msg = DeepLinkBridge.consumeNotice() ?: return@LaunchedEffect
-        localToast = msg
-    }
-
     LiquidGlassTheme(
         themeMode = settings.themeMode,
         glassConfig = settings.glassConfig,
+        language = settings.language,
     ) { isDark ->
+        val resourceEnv = rememberResourceEnvironment()
+        val pendingNoticeRes by DeepLinkBridge.pendingNoticeRes.collectAsState()
+        LaunchedEffect(pendingNoticeRes, resourceEnv) {
+            val res = DeepLinkBridge.consumeNotice() ?: return@LaunchedEffect
+            localToast = getString(resourceEnv, res)
+        }
+
+        val navItems = listOf(
+            GlassNavigationItem(MiuixIcons.Symbol.Search.toImageVector(), stringResource(Res.string.nav_parse)),
+            GlassNavigationItem(MiuixIcons.Symbol.Recent.toImageVector(), stringResource(Res.string.nav_history)),
+            GlassNavigationItem(MiuixIcons.Symbol.Download.toImageVector(), stringResource(Res.string.nav_downloads)),
+            GlassNavigationItem(MiuixIcons.Symbol.Settings.toImageVector(), stringResource(Res.string.nav_settings)),
+        )
+
+        val pageTitle = when (currentRoute) {
+            AppRoute.Root -> when (selectedTab) {
+                0 -> stringResource(Res.string.title_home)
+                1 -> stringResource(Res.string.title_history)
+                2 -> stringResource(Res.string.title_downloads)
+                else -> stringResource(Res.string.title_settings)
+            }
+            is AppRoute.ParseDetail -> stringResource(Res.string.title_parse_detail)
+            is AppRoute.DownloadDetail -> stringResource(Res.string.title_download_detail)
+            AppRoute.TrackerManager -> stringResource(Res.string.title_tracker_manager)
+            AppRoute.EnginePerformance -> stringResource(Res.string.title_engine_performance)
+            AppRoute.GlassAppearance -> stringResource(Res.string.title_glass_appearance)
+            AppRoute.PlayerSettings -> stringResource(Res.string.title_player_settings)
+            AppRoute.AboutEngine -> stringResource(Res.string.title_about_engine)
+            is AppRoute.VideoPlayer -> stringResource(Res.string.title_video_player)
+        }
+        val backContentDesc = stringResource(Res.string.common_back)
         val glassConfig = settings.glassConfig
         val barMaterial = GlassConfigPresets.resolveMaterial(glassConfig, isDark)
         val barStyle = GlassConfigPresets.resolveStyle(isDark)
@@ -232,7 +268,7 @@ fun MagPlayApp() {
                                     ) {
                                         Icon(
                                             imageVector = MiuixIcons.Symbol.ChevronBackward.toImageVector(),
-                                            contentDescription = "返回",
+                                            contentDescription = backContentDesc,
                                             tint = MiuixTheme.colorScheme.onBackground,
                                         )
                                     }
@@ -344,8 +380,10 @@ fun MagPlayApp() {
                                         totalTrackerCount = trackers.size,
                                         engineRunning = magnetVm.streamBaseUrl() != null,
                                         backdrop = contentBackdrop,
+                                        pageBackdrop = pageBackdrop,
                                         contentPadding = scaffoldPadding,
                                         onThemeModeChange = settingsVm::setThemeMode,
+                                        onLanguageChange = settingsVm::setLanguage,
                                         onDownloadDirChange = settingsVm::setDownloadDir,
                                         onAutoDetectClipboardChange = settingsVm::setAutoDetectClipboard,
                                         onOpenGlassAppearance = { push(AppRoute.GlassAppearance) },
@@ -453,6 +491,7 @@ fun MagPlayApp() {
                                     streamBaseUrl = magnetVm.streamBaseUrl(),
                                     downloadDirectory = settings.downloadDirectory,
                                     contentPadding = scaffoldPadding,
+                                    onNotify = { localToast = it },
                                 )
 
                                 is AppRoute.VideoPlayer -> {
