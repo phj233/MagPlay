@@ -2,6 +2,24 @@
 
 本项目的所有重要变更均记录在此文件中，版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [v0.7.0] - 2026-12-29
+
+### ✨ 新特性
+- **全量国际化（i18n）**：接入 JetBrains Compose Multiplatform 官方 `composeResources`（`values/strings.xml` 英文默认 + `values-zh/strings.xml` 简体中文）与跨平台 `expect/actual LocalAppLocale`，支持跟随系统语言或应用内即时切换（无需重启），同时补齐 Android `locale|layoutDirection` 热切换、iOS `en.lproj` / `zh-Hans.lproj` 本地化与 `shared` 核心错误文案注入，方便社区直接通过 PR 贡献翻译。
+- **全新三端应用图标**：基于关于页 `MagPlayLogoMark` 矢量造型（蓝青紫对角渐变 + 透明白圆角环 + 圆角播放三角）更新 Android 自适应图标与 Android 13+ 主题单色图标、iOS `Assets.xcassets/AppIcon`（1024×1024）及 Desktop 窗口图标（512×512）。
+- **MCP 设置调试工具扩展（21 → 25）**：新增 `get_app_settings`、`update_app_settings`、`update_engine_config`、`get_supported_languages`，支持通过 `/debug/app_settings` 与应用设置双向实时同步；全部工具描述统一为英文。
+
+### ♻️ 重构与界面优化
+- **设置页重组与模块化拆分**：将设置页重新规划为「外观 / 通用（语言与剪贴板）/ 播放与存储 / 网络与引擎 / 关于」五大分组，下载目录迁移改用底部弹层 `DownloadStorageSheet`；将设置页、关于页、引擎性能页与 Glass 外观页拆分为独立同包分区文件，消除冗余胶水层与非必要的兜底代码。
+- **关于页视觉升级**：重绘渐变 Hero 卡片与 `MagPlayLogoMark` 矢量徽标，提供可点击复制的版本/平台/协议徽章、实时引擎状态指示与开源致谢版本标签。
+- **UI 文案细节打磨**：统一清理全部界面文案与资源中的 `·` 中点分隔符，改为更自然的逗号、括号、斜杠或空格；修正 `composeResources` 占位符中 `%%` 不会被转义的问题。
+
+### 🔧 构建与版本
+- 统一版本为 `0.7.0`（Android `versionCode = 9`，iOS `CURRENT_PROJECT_VERSION = 9`；macOS `packageVersion` 按 jpackage 要求保持 `1.0.0`）；同步更新客户端默认标识 `MagPlay/0.7.0`（`-MP0700-`）与 MCP 服务版本号。
+- `composeApp/build.gradle.kts` 启用 `-Xexpect-actual-classes` 消除 Beta 编译警告，保持零编译警告。
+
+[v0.7.0]: https://github.com/phj233/MagPlay/compare/v0.6.0...v0.7.0
+
 ## [v0.6.0] - 2026-12-28
 
 ### ⚡ 性能与播放优化

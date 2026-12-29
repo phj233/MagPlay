@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(magplay_libtorrent VERSION 0.6.0 LANGUAGES C CXX)
+project(magplay_libtorrent VERSION 0.7.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -152,6 +152,7 @@ set(MAGPLAY_LT_SOURCES
     src/mcp/tools_torrent.cpp
     src/mcp/tools_streaming.cpp
     src/mcp/tools_peers_trackers.cpp
+    src/mcp/tools_settings.cpp
 )
 
 if(NOT APPLE OR NOT CMAKE_SYSTEM_NAME STREQUAL "iOS")
