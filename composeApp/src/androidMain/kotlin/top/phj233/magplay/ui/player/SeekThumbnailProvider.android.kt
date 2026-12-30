@@ -11,6 +11,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * 进度条/横滑预览缩略图提取器：
@@ -19,7 +20,7 @@ import kotlinx.coroutines.withTimeoutOrNull
  *   失败桶仅冷却 3 秒而非永久拉黑，以便后续分片缓冲完成后自动恢复出图
  * - 使用 Mutex 串行复用单个 MediaMetadataRetriever，避免并发 Range 请求冲击播放带宽
  */
-internal class SeekThumbnailProvider(private val streamUrl: String) {
+internal class SeekThumbnailProvider(streamUrl: String) {
     // 标记为预览请求，防止拖动抓帧时触发主播放流 seek 抢占与 cancel_non_critical
     private val previewUrl: String = if (streamUrl.contains('?')) {
         "$streamUrl&purpose=preview"
@@ -44,7 +45,7 @@ internal class SeekThumbnailProvider(private val streamUrl: String) {
         }
 
         return withContext(Dispatchers.IO) {
-            withTimeoutOrNull(EXTRACT_TIMEOUT_MS) {
+            withTimeoutOrNull(EXTRACT_TIMEOUT_MS.milliseconds) {
                 mutex.withLock {
                     if (released) return@withLock null
                     cache.get(bucketMs)?.let { return@withLock it }
@@ -65,7 +66,7 @@ internal class SeekThumbnailProvider(private val streamUrl: String) {
                             markFailed(bucketMs)
                             return@withLock null
                         }
-                        val scaled = scaleBitmapIfNeeded(raw, TARGET_WIDTH_PX)
+                        val scaled = scaleBitmapIfNeeded(raw)
                         if (scaled !== raw) {
                             raw.recycle()
                         }
@@ -100,11 +101,11 @@ internal class SeekThumbnailProvider(private val streamUrl: String) {
         }
     }
 
-    private fun scaleBitmapIfNeeded(source: Bitmap, maxWidth: Int): Bitmap {
-        if (source.width <= maxWidth || source.width <= 0 || source.height <= 0) return source
-        val ratio = maxWidth.toFloat() / source.width.toFloat()
+    private fun scaleBitmapIfNeeded(source: Bitmap): Bitmap {
+        if (source.width <= TARGET_WIDTH_PX || source.width <= 0 || source.height <= 0) return source
+        val ratio = TARGET_WIDTH_PX.toFloat() / source.width.toFloat()
         val targetH = (source.height * ratio).toInt().coerceAtLeast(1)
-        return Bitmap.createScaledBitmap(source, maxWidth, targetH, true)
+        return Bitmap.createScaledBitmap(source, TARGET_WIDTH_PX, targetH, true)
     }
 
     fun release() {

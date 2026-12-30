@@ -1,6 +1,5 @@
 package top.phj233.magplay.ui.player
 
-import android.graphics.Color as AndroidColor
 import android.graphics.Typeface
 import android.view.LayoutInflater
 import androidx.annotation.OptIn
@@ -37,8 +36,6 @@ import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.PlayerView
 import androidx.media3.ui.SubtitleView
-import java.util.Locale
-import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import org.jetbrains.compose.resources.stringResource
@@ -57,6 +54,9 @@ import top.phj233.magplay.generated.resources.player_lang_zh_hant
 import top.phj233.magplay.generated.resources.player_subtitle_track_prefix
 import top.phj233.magplay.i18n.I18n
 import top.phj233.magplay.model.PlayerConfig
+import java.util.*
+import kotlin.time.Duration.Companion.milliseconds
+import android.graphics.Color as AndroidColor
 
 private const val MAX_RETRY_ATTEMPTS = 12
 
@@ -132,7 +132,8 @@ actual fun VideoPlayerSurface(
             .setAllowCrossProtocolRedirects(true)
         val loadControl = DefaultLoadControl.Builder()
             .setBufferDurationsMs(15_000, 60_000, 1_000, 1_500)
-            .setBackBuffer(10_000, true)
+            // 保留 60s 回退缓冲，往回拖动/回看已播放内容直接命中内存缓冲不触发重缓冲
+            .setBackBuffer(60_000, true)
             .build()
         ExoPlayer.Builder(context)
             .setMediaSourceFactory(DefaultMediaSourceFactory(httpFactory))

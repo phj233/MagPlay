@@ -5,7 +5,7 @@ package top.phj233.magplay.util
  */
 object IpGeoUtils {
     /**
-     * 从 "ip:port" 或 "[ipv6]:port" 提取纯 IP 地址。
+     * 从 `"ip:port"` 或 `"[ipv6]:port"` 提取纯 IP 地址。
      */
     fun extractHostIp(address: String): String {
         val raw = address.trim()

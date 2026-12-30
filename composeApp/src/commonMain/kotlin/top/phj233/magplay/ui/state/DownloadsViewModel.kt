@@ -2,7 +2,6 @@ package top.phj233.magplay.ui.state
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -27,6 +26,8 @@ import top.phj233.magplay.generated.resources.vm_task_removed_only_record
 import top.phj233.magplay.generated.resources.vm_task_removed_with_files
 import top.phj233.magplay.model.DownloadTask
 import top.phj233.magplay.util.SessionPathUtils
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 data class DownloadsUiState(
     val tasks: List<DownloadTask> = emptyList(),
@@ -132,11 +133,29 @@ class DownloadsViewModel(
         }
         val currentDir = settingsRepository.resolvedDownloadDir()
         val candidateDirs = SessionPathUtils.candidateTaskBaseDirs(snapshot.outputFolder, currentDir)
-        val diskRes = PlatformStorage.deleteTorrentFiles(
+        val relPaths = buildList {
+            addAll(snapshot.files.map { it.path })
+            if (snapshot.infoHash.isNotBlank()) {
+                add(".${snapshot.infoHash.lowercase()}.parts")
+            }
+        }
+        var diskRes = PlatformStorage.deleteTorrentFiles(
             baseDirs = candidateDirs,
-            relativePaths = snapshot.files.map { it.path },
+            relativePaths = relPaths,
             protectedRootDir = currentDir,
         )
+        // libtorrent remove_torrent(delete_files) 在 Android FUSE 上异步删除 8 GB 稀疏文件可能耗时数百毫秒，
+        // 仅在首次校验仍剩余文件时退避重试（最多 4 次 × 300ms），避免误报“删除失败”
+        var retries = 0
+        while (diskRes.isFailure && retries < 4) {
+            retries++
+            delay(300.milliseconds)
+            diskRes = PlatformStorage.deleteTorrentFiles(
+                baseDirs = candidateDirs,
+                relativePaths = relPaths,
+                protectedRootDir = currentDir,
+            )
+        }
         return when {
             diskRes.isFailure -> diskRes.exceptionOrNull()?.message ?: getString(Res.string.vm_delete_files_partial_failed)
             engineRes.isFailure && (diskRes.getOrDefault(0) > 0) -> successWithFiles

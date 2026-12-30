@@ -1,18 +1,9 @@
 package top.phj233.magplay.engine
 
-import io.ktor.client.HttpClient
-import io.ktor.client.request.get
-import io.ktor.client.request.header
-import io.ktor.client.request.parameter
-import io.ktor.client.request.post
-import io.ktor.client.request.setBody
-import io.ktor.client.statement.HttpResponse
-import io.ktor.client.statement.bodyAsText
-import io.ktor.client.statement.readRawBytes
-import io.ktor.http.ContentType
-import io.ktor.http.HttpHeaders
-import io.ktor.http.contentType
-import io.ktor.http.isSuccess
+import io.ktor.client.*
+import io.ktor.client.request.*
+import io.ktor.client.statement.*
+import io.ktor.http.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -21,18 +12,11 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import top.phj233.magplay.i18n.I18n
-import top.phj233.magplay.model.DownloadState
-import top.phj233.magplay.model.DownloadTask
-import top.phj233.magplay.model.EnginePerformanceConfig
-import top.phj233.magplay.model.MagnetInfo
-import top.phj233.magplay.model.PeerInfo
-import top.phj233.magplay.model.PieceMap
-import top.phj233.magplay.model.ReannounceReport
-import top.phj233.magplay.model.TorrentFileInfo
-import top.phj233.magplay.model.TrackerAnnounceStatus
+import top.phj233.magplay.model.*
 import top.phj233.magplay.util.MagnetUriParser
 import top.phj233.magplay.util.MediaFileClassifier
 import top.phj233.magplay.util.TrackerNormalizer
+import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * 基于 libtorrent 内置 HTTP Range API 的跨平台引擎实现。
@@ -211,7 +195,7 @@ class LibtorrentHttpEngine(
                 break
             }
             lastResumeError = res.exceptionOrNull()
-            if (attempt < 2) delay(400L)
+            if (attempt < 2) delay(400.milliseconds)
         }
         if (lastResumeError != null) throw lastResumeError
         val task = details.toDomain(magnetLink = merged)

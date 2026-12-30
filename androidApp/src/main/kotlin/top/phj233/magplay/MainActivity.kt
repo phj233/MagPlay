@@ -21,6 +21,7 @@ class MainActivity : ComponentActivity() {
     private val networkExecutor = Executors.newSingleThreadExecutor()
     private var connectivityManager: ConnectivityManager? = null
     private var lastNetworkKey: String? = null
+    private var hasStoppedOnce = false
     private val syncRunnable = Runnable {
         networkExecutor.execute {
             try {
@@ -56,6 +57,21 @@ class MainActivity : ComponentActivity() {
         setContent {
             MagPlayApp()
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (hasStoppedOnce) {
+            // 锁屏/后台切回前台时，NAT 映射或 Wi-Fi 省电状态可能已变化，重开网络套接字并重新汇报
+            hasStoppedOnce = false
+            mainHandler.removeCallbacks(syncRunnable)
+            mainHandler.postDelayed(syncRunnable, 500L)
+        }
+    }
+
+    override fun onStop() {
+        hasStoppedOnce = true
+        super.onStop()
     }
 
     override fun onNewIntent(intent: Intent) {
