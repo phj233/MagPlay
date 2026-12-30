@@ -1,4 +1,4 @@
-import java.util.Properties
+import java.util.*
 
 plugins {
     alias(libs.plugins.androidApplication)
@@ -26,8 +26,8 @@ android {
         applicationId = "top.phj233.magplay"
         minSdk = 33
         targetSdk = 37
-        versionCode = 9
-        versionName = "0.7.0"
+        versionCode = 10
+        versionName = "0.7.1"
     }
 
     // 支持通过 -Pmagplay.abis=arm64-v8a 在本地调试时只打包单个 ABI 以加速构建

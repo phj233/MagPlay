@@ -1,11 +1,6 @@
 package top.phj233.magplay.ui.screens.settings
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -14,19 +9,19 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import top.phj233.magplay.ui.platform.rememberClipboardWriter
-import top.phj233.magplay.ui.theme.MagPlayPalette
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import org.jetbrains.compose.resources.stringResource
 import top.phj233.magplay.generated.resources.Res
 import top.phj233.magplay.generated.resources.about_engine_url_copied
 import top.phj233.magplay.generated.resources.about_footer
 import top.phj233.magplay.generated.resources.about_storage_copied
 import top.phj233.magplay.generated.resources.about_version_copied
+import top.phj233.magplay.ui.platform.rememberClipboardWriter
+import top.phj233.magplay.ui.theme.MagPlayPalette
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
-private const val VERSION_LABEL = "v0.7.0"
+private const val VERSION_LABEL = "v0.7.1"
 
 /**
  * 关于 MagPlay 页面编排壳，具体区块拆分为 AboutHeroSection 与 AboutInfoSections。

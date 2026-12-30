@@ -4,7 +4,7 @@
 
 基于 **Kotlin Multiplatform + Compose Multiplatform + Miuix Glass + C++ `libtorrent`** 构建的跨平台磁力链接解析与边下边播客户端，支持 **Android / Desktop（Windows / Linux / macOS）/ iOS**。
 
-[![Version](https://img.shields.io/badge/version-v0.7.0-0A6CFF)](https://github.com/phj233/MagPlay/releases/latest)
+[![Version](https://img.shields.io/badge/version-v0.7.1-0A6CFF)](https://github.com/phj233/MagPlay/releases/latest)
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.5.0-7F52FF)](https://kotlinlang.org/)
 [![Compose](https://img.shields.io/badge/Compose%20Multiplatform-1.13.0-4285F4)](https://www.jetbrains.com/compose-multiplatform/)
 [![Miuix](https://img.shields.io/badge/Miuix%20Glass-0.9.5--rc06-22A06B)](https://github.com/compose-miuix-ui/miuix)

@@ -94,10 +94,10 @@ compose.desktop {
             packageVersion = "1.0.0"
             description = "Cross-platform magnet streaming player"
             windows {
-                msiPackageVersion = "0.7.0"
+                msiPackageVersion = "0.7.1"
             }
             linux {
-                debPackageVersion = "0.7.0"
+                debPackageVersion = "0.7.1"
             }
             macOS {
                 bundleID = "top.phj233.magplay"

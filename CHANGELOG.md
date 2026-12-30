@@ -2,6 +2,25 @@
 
 本项目的所有重要变更均记录在此文件中，版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [v0.7.1] - 2026-12-30
+
+### ⚡ 性能与播放优化
+- **大文件 MP4 `moov` 精准门控**：新增 `probe_mp4_moov_bytes()` 顶层 box 探测（支持 64-bit `largesize`），在 `head` 与精确 `moov` 未完成前将中部非元信息分片置为 `dont_download`，避免带宽分散到冷门分片；元信息落盘后立即恢复 `default_priority`。
+- **节点去重与传输调优**：启用 `allow_multiple_connections_per_pid = false` 消除双栈重复连接囤积队列；切换 `mixed_mode_algorithm = peer_proportional` 保护高速 uTP 做种节点；调整 `peer_turnover = 20 / 15 / 30`、`connection_speed = 120`、`max_failcount = 2`、`handshake_timeout = 5`、`inactivity_timeout = 60`、`piece_timeout = 4`、`request_timeout = 5` 与 `max_out_request_queue >= 128`。
+- **主动恢复与反吸血提速**：起播门控期间反吸血扫描间隔缩短至 `3s`（解除后 `8s`）；`alert_loop` 每 `30s` 对低连接/低速率活跃任务自动重新汇报，并在连接骤降至 `≤10` 且速率 `< 200 KB/s` 时按 `60s` 冷却重开网络套接字。
+- **回退播放缓冲与流句柄复用**：Android ExoPlayer `setBackBuffer` 从 `10s` 提升至 `60s`，`http_server.cpp` 复用 `std::ifstream` 句柄避免重复打开大文件。
+
+### 🐛 问题修复
+- **修复 `mu_` 递归自锁**：`add_torrent()` 与 `update_only_files()` 在调用 `prewarm_torrent_file()` 前释放互斥锁，并在 `delete_torrent()` 中同步清理元信息门控缓存。
+- **修复锁屏/后台恢复后 NAT 失效掉速**：Android `MainActivity` 在 `onStop` → `onStart` 时延迟 `500ms` 自动触发 `TorrentBridge.notifyNetworkChanged()` 重开套接字并重新汇报。
+- **修复删除并清理文件竞态误报与残留**：`alert_loop` 校验 `hash_to_id_` 防止已删除任务的 `.fastresume` 被异步写回；`delete_torrent(..., true)` 与 `DownloadsViewModel` 同步清理 `.<info_hash>.parts`，并在首次磁盘校验仍剩文件时最多退避重试 `4 × 300ms`。
+- **修复预览 `503`、速率与 `choked` 状态**：`?purpose=preview` 分片未就绪时在发出响应头前返回 HTTP `503` + `Retry-After: 1`；`get_engine_status` 返回真实聚合上下行速率；`choked` 状态按 `libtorrent` 语义修正为 `remote_choked`。
+
+### 🔧 构建与版本
+- 统一版本为 `0.7.1`（Android `versionCode = 10`，iOS `CURRENT_PROJECT_VERSION = 10`；macOS `packageVersion` 按 jpackage 要求保持 `1.0.0`）；同步更新默认标识 `MagPlay/0.7.1`（`-MP0701-`）与 MCP 服务版本号。
+
+[v0.7.1]: https://github.com/phj233/MagPlay/compare/v0.7.0...v0.7.1
+
 ## [v0.7.0] - 2026-12-29
 
 ### ✨ 新特性
