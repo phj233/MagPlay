@@ -16,19 +16,10 @@ void register_engine_tools(std::vector<ToolDef>& out) {
             const auto list = eng.list_torrents();
             std::int64_t total_down = 0;
             std::int64_t total_up = 0;
+            eng.get_aggregate_rates(&total_down, &total_up);
             int count = 0;
             if (list.contains("torrents") && list["torrents"].is_array()) {
-                for (const auto& t : list["torrents"]) {
-                    ++count;
-                    if (t.contains("stats") && t["stats"].is_object()) {
-                        const auto& st = t["stats"];
-                        if (st.contains("live") && st["live"].is_object()) {
-                            const auto& live = st["live"];
-                            total_down += live.value("download_bps", std::int64_t{0});
-                            total_up += live.value("upload_bps", std::int64_t{0});
-                        }
-                    }
-                }
+                count = static_cast<int>(list["torrents"].size());
             }
             return ok_json({
                 {"port", eng.port()},

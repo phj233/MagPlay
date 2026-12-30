@@ -384,6 +384,7 @@ std::pair<bool, std::string> TorrentEngine::start(
         pack.set_int(lt::settings_pack::choking_algorithm, lt::settings_pack::rate_based_choker);
         pack.set_bool(lt::settings_pack::ban_web_seeds, true);
         pack.set_bool(lt::settings_pack::allow_multiple_connections_per_ip, false);
+        pack.set_bool(lt::settings_pack::allow_multiple_connections_per_pid, false);
 
         // BEP 6 / 12 / 17 / 19 / 29 / 55 加速参数
         pack.set_bool(lt::settings_pack::announce_to_all_trackers, true);
@@ -393,18 +394,25 @@ std::pair<bool, std::string> TorrentEngine::start(
         pack.set_bool(lt::settings_pack::auto_manage_prefer_seeds, true);
         pack.set_int(lt::settings_pack::mixed_mode_algorithm, lt::settings_pack::peer_proportional);
         pack.set_int(lt::settings_pack::suggest_mode, lt::settings_pack::suggest_read_cache);
-        pack.set_int(lt::settings_pack::connection_speed, 40);
+        pack.set_int(lt::settings_pack::connection_speed, 120);
         pack.set_int(lt::settings_pack::max_failcount, 2);
+        pack.set_int(lt::settings_pack::handshake_timeout, 5);
+        // 放宽空闲超时至 60s，避免误断开暂时 choke 我们但仍在队列中的稀缺 100% 做种节点
+        pack.set_int(lt::settings_pack::inactivity_timeout, 60);
         pack.set_int(lt::settings_pack::max_peerlist_size, 4000);
-        pack.set_int(lt::settings_pack::piece_timeout, 10);
-        pack.set_int(lt::settings_pack::request_timeout, 15);
-        pack.set_int(lt::settings_pack::request_queue_time, 3);
+        pack.set_int(lt::settings_pack::piece_timeout, 4);
+        pack.set_int(lt::settings_pack::request_timeout, 5);
+        pack.set_int(lt::settings_pack::request_queue_time, 2);
+        // 移动端活跃节点常在 20~45 个，cutoff 设为 15%（约 28 连接）确保轮换真正触发，每 30s 淘汰 20% 慢速/choking 节点
+        pack.set_int(lt::settings_pack::peer_turnover, 20);
+        pack.set_int(lt::settings_pack::peer_turnover_cutoff, 15);
+        pack.set_int(lt::settings_pack::peer_turnover_interval, 30);
         pack.set_int(lt::settings_pack::active_downloads, 16);
         pack.set_int(lt::settings_pack::active_seeds, 16);
         pack.set_int(lt::settings_pack::active_limit, 32);
         pack.set_int(lt::settings_pack::urlseed_wait_retry, 15);
         pack.set_int(lt::settings_pack::utp_target_delay, 100);
-        pack.set_int(lt::settings_pack::recv_socket_buffer_size, 512 * 1024);
+        pack.set_int(lt::settings_pack::recv_socket_buffer_size, 1024 * 1024);
 
         // 真实映射设置页并发与校验线程参数
         if (cfg.blocking_worker_threads > 0) {
@@ -424,7 +432,8 @@ std::pair<bool, std::string> TorrentEngine::start(
 #endif
 
         pack.set_int(lt::settings_pack::connections_limit, cfg.peer_limit);
-        pack.set_int(lt::settings_pack::max_out_request_queue, cfg.max_request_window);
+        // 配合 allow_multiple_connections_per_pid=false 与 request_queue_time=2s，保留 ≥128 上限避免高速节点被卡在 512 KB/s
+        pack.set_int(lt::settings_pack::max_out_request_queue, std::max(cfg.max_request_window, 128));
         pack.set_int(lt::settings_pack::peer_connect_timeout, cfg.connect_timeout_sec);
         pack.set_int(lt::settings_pack::download_rate_limit, cfg.download_bps);
         pack.set_int(lt::settings_pack::upload_rate_limit, cfg.upload_bps);
@@ -432,8 +441,8 @@ std::pair<bool, std::string> TorrentEngine::start(
         pack.set_str(lt::settings_pack::dht_bootstrap_nodes,
                      "dht.transmissionbt.com:6881,dht.libtorrent.org:25401,router.bittorrent.com:6881,router.utorrent.com:6881,dht.aelitis.com:6881,router.silotis.us:6881");
 
-        pack.set_str(lt::settings_pack::user_agent, cfg.client_name.empty() ? "MagPlay/0.7.0" : cfg.client_name);
-        pack.set_str(lt::settings_pack::peer_fingerprint, cfg.peer_id_prefix.size() == 8 ? cfg.peer_id_prefix : "-MP0700-");
+        pack.set_str(lt::settings_pack::user_agent, cfg.client_name.empty() ? "MagPlay/0.7.1" : cfg.client_name);
+        pack.set_str(lt::settings_pack::peer_fingerprint, cfg.peer_id_prefix.size() == 8 ? cfg.peer_id_prefix : "-MP0701-");
 
         session_ = std::make_shared<lt::session>(std::move(sparams));
         last_resume_save_ = std::chrono::steady_clock::now();
@@ -982,6 +991,11 @@ void TorrentEngine::scan_anti_leech_peers() {
             if (!sig_hit && !behavior_hit) continue;
             const auto ip = p.remote_endpoint().address();
             if (ip.is_loopback()) continue;
+            // 归一化 IPv4-mapped IPv6（::ffff:x.x.x.x），同步拦截双栈吸血连接
+            if (ip.is_v6() && ip.to_v6().is_v4_mapped()) {
+                const auto v4 = lt::make_address_v4(lt::v4_mapped, ip.to_v6());
+                newly_blocked.push_back(v4.to_string());
+            }
             newly_blocked.push_back(ip.to_string());
         }
     }
@@ -1014,6 +1028,7 @@ void TorrentEngine::alert_loop() {
         std::vector<lt::alert*> alerts;
         sess->pop_alerts(&alerts);
         bool should_scan_leech = false;
+        bool should_auto_reannounce = false;
         {
             std::lock_guard<std::mutex> lock(mu_);
             const auto now = std::chrono::steady_clock::now();
@@ -1021,27 +1036,76 @@ void TorrentEngine::alert_loop() {
                 trigger_save_resume_data(false);
                 last_resume_save_ = now;
             }
-            if (session_ && config_.enable_anti_leech && now - last_anti_leech_scan_ >= std::chrono::seconds(8)) {
+            const auto leech_interval = startup_gate_active_.empty()
+                ? std::chrono::seconds(8)
+                : std::chrono::seconds(3);
+            if (session_ && config_.enable_anti_leech && now - last_anti_leech_scan_ >= leech_interval) {
                 last_anti_leech_scan_ = now;
                 should_scan_leech = true;
+            }
+            if (session_ && now - last_auto_reannounce_ >= std::chrono::seconds(30)) {
+                last_auto_reannounce_ = now;
+                should_auto_reannounce = true;
             }
         }
         if (should_scan_leech) {
             scan_anti_leech_peers();
         }
+        if (should_auto_reannounce) {
+            bool reopened = false;
+            for (const auto& h : sess->get_torrents()) {
+                if (!h.is_valid()) continue;
+                const auto st = h.status(lt::torrent_handle::query_name);
+                if (st.is_finished || (st.flags & lt::torrent_flags::paused) || !st.has_metadata) continue;
+                // 活跃连接骤降至 ≤10 且低速时，先重开套接字恢复失效的 NAT/UDP 映射（60s 冷却）
+                if (!reopened && st.num_peers <= 10 && st.download_payload_rate < 200 * 1024) {
+                    const auto now = std::chrono::steady_clock::now();
+                    bool allow_reopen = false;
+                    {
+                        std::lock_guard<std::mutex> lock(mu_);
+                        if (last_net_sync_.time_since_epoch().count() == 0 ||
+                            now - last_net_sync_ >= std::chrono::seconds(60)) {
+                            last_net_sync_ = now;
+                            allow_reopen = true;
+                        }
+                    }
+                    if (allow_reopen) {
+                        sess->reopen_network_sockets(lt::session_handle::reopen_map_ports);
+                        reopened = true;
+                    }
+                }
+                if (st.num_peers < 30 || st.download_payload_rate < 300 * 1024) {
+                    h.force_reannounce(0, -1, lt::torrent_handle::ignore_min_interval);
+                    h.force_dht_announce();
+                }
+            }
+        }
         bool wake_stream = false;
+        std::vector<lt::torrent_handle> finished_handles;
         for (lt::alert* a : alerts) {
-            if (lt::alert_cast<lt::piece_finished_alert>(a) != nullptr) {
+            if (auto* pf = lt::alert_cast<lt::piece_finished_alert>(a)) {
                 wake_stream = true;
+                finished_handles.push_back(pf->handle);
             } else if (auto* rd = lt::alert_cast<lt::save_resume_data_alert>(a)) {
                 try {
+                    const std::string hex = sha1_hex(rd->handle.info_hashes());
+                    bool still_tracked = false;
+                    {
+                        std::lock_guard<std::mutex> lock(mu_);
+                        still_tracked = hash_to_id_.find(hex) != hash_to_id_.end();
+                    }
+                    // 已删除的任务跳过异步写回，避免 .fastresume 死灰复燃
+                    if (!still_tracked) continue;
                     const fs::path resume_dir = fs::path(session_dir_) / "resume";
                     fs::create_directories(resume_dir);
                     const auto buf = lt::write_resume_data_buf(rd->params);
-                    write_file_bytes(resume_dir / (sha1_hex(rd->handle.info_hashes()) + ".fastresume"), buf);
+                    write_file_bytes(resume_dir / (hex + ".fastresume"), buf);
                 } catch (...) {
                 }
             }
+        }
+        for (const auto& fh : finished_handles) {
+            notify_piece_finished(fh);
         }
         if (wake_stream) {
             std::lock_guard<std::mutex> wl(wait_state_->mu);
@@ -1225,46 +1289,53 @@ nlohmann::json TorrentEngine::add_torrent(const nlohmann::json& body, std::strin
         std::this_thread::sleep_for(std::chrono::milliseconds(150));
     }
 
-    std::lock_guard<std::mutex> lock(mu_);
-    if (!h.is_valid()) {
-        if (err_out) *err_out = "Torrent handle invalidated";
-        return {};
-    }
-    auto details = serialize_details(h, numeric_id);
+    nlohmann::json details;
     nlohmann::json seen_peers = nlohmann::json::array();
-    std::vector<lt::peer_info> pinfo;
-    h.get_peer_info(pinfo);
-    for (const auto& p : pinfo) {
-        const auto remote_ep = p.remote_endpoint();
-        const auto addr = remote_ep.address();
-        const std::string ep = addr.is_v6()
-            ? ("[" + addr.to_string() + "]:" + std::to_string(remote_ep.port()))
-            : (addr.to_string() + ":" + std::to_string(remote_ep.port()));
-        seen_peers.push_back(ep);
-    }
+    int prewarm_file_idx = -1;
+    {
+        std::lock_guard<std::mutex> lock(mu_);
+        if (!h.is_valid()) {
+            if (err_out) *err_out = "Torrent handle invalidated";
+            return {};
+        }
+        details = serialize_details(h, numeric_id);
+        std::vector<lt::peer_info> pinfo;
+        h.get_peer_info(pinfo);
+        for (const auto& p : pinfo) {
+            const auto remote_ep = p.remote_endpoint();
+            const auto addr = remote_ep.address();
+            const std::string ep = addr.is_v6()
+                ? ("[" + addr.to_string() + "]:" + std::to_string(remote_ep.port()))
+                : (addr.to_string() + ":" + std::to_string(remote_ep.port()));
+            seen_peers.push_back(ep);
+        }
 
-    if (list_only && !was_existing && session_) {
-        // 仅解析场景且原先不在任务池中：取出元数据与 seen_peers 后立即移除临时任务
-        hash_to_id_.erase(hex);
-        session_->remove_torrent(h, lt::remove_flags_t{});
-    } else if (!list_only && body.contains("only_files") && body["only_files"].is_array() && h.torrent_file()) {
-        std::vector<int> only;
-        for (const auto& x : body["only_files"]) {
-            if (x.is_number_integer()) only.push_back(x.get<int>());
+        if (list_only && !was_existing && session_) {
+            // 仅解析场景且原先不在任务池中：取出元数据与 seen_peers 后立即移除临时任务
+            hash_to_id_.erase(hex);
+            session_->remove_torrent(h, lt::remove_flags_t{});
+        } else if (!list_only && body.contains("only_files") && body["only_files"].is_array() && h.torrent_file()) {
+            std::vector<int> only;
+            for (const auto& x : body["only_files"]) {
+                if (x.is_number_integer()) only.push_back(x.get<int>());
+            }
+            const int num_files = h.torrent_file()->num_files();
+            std::vector<lt::download_priority_t> prios(static_cast<std::size_t>(num_files), lt::dont_download);
+            for (int idx : only) {
+                if (idx >= 0 && idx < num_files) prios[static_cast<std::size_t>(idx)] = lt::default_priority;
+            }
+            h.prioritize_files(prios);
+            h.save_resume_data(lt::torrent_handle::save_info_dict);
+            if (!only.empty()) {
+                prewarm_file_idx = only.front();
+            }
+        } else if (!list_only && h.torrent_file() && h.torrent_file()->num_files() == 1) {
+            prewarm_file_idx = 0;
         }
-        const int num_files = h.torrent_file()->num_files();
-        std::vector<lt::download_priority_t> prios(static_cast<std::size_t>(num_files), lt::dont_download);
-        for (int idx : only) {
-            if (idx >= 0 && idx < num_files) prios[static_cast<std::size_t>(idx)] = lt::default_priority;
-        }
-        h.prioritize_files(prios);
-        h.save_resume_data(lt::torrent_handle::save_info_dict);
-        // 拿到元数据后立即预热目标文件首尾元信息分片，避免等待播放器首帧 Range 期间被随机分片抢占带宽
-        if (!only.empty()) {
-            prewarm_torrent_file(h, only.front());
-        }
-    } else if (!list_only && h.torrent_file() && h.torrent_file()->num_files() == 1) {
-        prewarm_torrent_file(h, 0);
+    }
+    // 必须在释放 mu_ 后执行预热，避免与 resolve_meta_tail_pieces/startup_gate_active_ 产生重入死锁
+    if (prewarm_file_idx >= 0 && h.is_valid()) {
+        prewarm_torrent_file(h, prewarm_file_idx);
     }
 
     return {
@@ -1315,26 +1386,51 @@ bool TorrentEngine::delete_torrent(const std::string& id_or_hash, bool delete_fi
     auto h = find_handle(id_or_hash);
     if (!h.is_valid()) return false;
     const std::string hex = hash_hex_of(h);
+    const std::string save_path = h.status(lt::torrent_handle::query_save_path).save_path;
+    const std::string prefix = hex + ":";
     hash_to_id_.erase(hex);
+    for (auto it = cached_moov_ranges_.begin(); it != cached_moov_ranges_.end(); ) {
+        it = (it->first.rfind(prefix, 0) == 0) ? cached_moov_ranges_.erase(it) : std::next(it);
+    }
+    for (auto it = startup_gate_active_.begin(); it != startup_gate_active_.end(); ) {
+        it = (it->rfind(prefix, 0) == 0) ? startup_gate_active_.erase(it) : std::next(it);
+    }
+    for (auto it = last_stream_piece_.begin(); it != last_stream_piece_.end(); ) {
+        it = (it->first.rfind(prefix, 0) == 0) ? last_stream_piece_.erase(it) : std::next(it);
+    }
+    for (auto it = stream_generations_.begin(); it != stream_generations_.end(); ) {
+        it = (it->first.rfind(prefix, 0) == 0) ? stream_generations_.erase(it) : std::next(it);
+    }
     std::error_code ec;
     fs::remove(fs::path(session_dir_) / "resume" / (hex + ".fastresume"), ec);
     session_->remove_torrent(h, delete_files ? lt::session::delete_files : lt::remove_flags_t{});
+    if (delete_files) {
+        if (!save_path.empty()) {
+            fs::remove(fs::path(save_path) / ("." + hex + ".parts"), ec);
+        }
+        if (!download_dir_.empty()) {
+            fs::remove(fs::path(download_dir_) / ("." + hex + ".parts"), ec);
+        }
+    }
     return true;
 }
 
 bool TorrentEngine::update_only_files(const std::string& id_or_hash, const std::vector<int>& only_files) {
-    std::lock_guard<std::mutex> lock(mu_);
-    auto h = find_handle(id_or_hash);
-    if (!h.is_valid() || !h.torrent_file()) return false;
-    const int num_files = h.torrent_file()->num_files();
-    std::vector<lt::download_priority_t> prios(static_cast<std::size_t>(num_files), lt::dont_download);
-    for (int idx : only_files) {
-        if (idx >= 0 && idx < num_files) prios[static_cast<std::size_t>(idx)] = lt::default_priority;
+    lt::torrent_handle h;
+    {
+        std::lock_guard<std::mutex> lock(mu_);
+        h = find_handle(id_or_hash);
+        if (!h.is_valid() || !h.torrent_file()) return false;
+        const int num_files = h.torrent_file()->num_files();
+        std::vector<lt::download_priority_t> prios(static_cast<std::size_t>(num_files), lt::dont_download);
+        for (int idx : only_files) {
+            if (idx >= 0 && idx < num_files) prios[static_cast<std::size_t>(idx)] = lt::default_priority;
+        }
+        h.prioritize_files(prios);
+        h.save_resume_data(lt::torrent_handle::save_info_dict);
     }
-    h.prioritize_files(prios);
-    h.save_resume_data(lt::torrent_handle::save_info_dict);
-    // prioritize_files() 会重置单分片优先级，立即恢复首尾元信息预热
-    if (!only_files.empty()) {
+    // prioritize_files() 会重置单分片优先级，释放 mu_ 后立即恢复首尾元信息预热
+    if (!only_files.empty() && h.is_valid()) {
         prewarm_torrent_file(h, only_files.front());
     }
     return true;
@@ -1489,6 +1585,214 @@ bool TorrentEngine::resolve_stream_target(const std::string& id_or_hash, int fil
     return true;
 }
 
+void TorrentEngine::get_aggregate_rates(std::int64_t* download_bps, std::int64_t* upload_bps) const {
+    std::int64_t down = 0;
+    std::int64_t up = 0;
+    std::lock_guard<std::mutex> lock(mu_);
+    if (session_) {
+        for (const auto& h : session_->get_torrents()) {
+            if (!h.is_valid()) continue;
+            const auto st = h.status(lt::torrent_handle::query_name);
+            down += static_cast<std::int64_t>(st.download_payload_rate);
+            up += static_cast<std::int64_t>(st.upload_payload_rate);
+        }
+    }
+    if (download_bps) *download_bps = down;
+    if (upload_bps) *upload_bps = up;
+}
+
+namespace {
+
+std::uint32_t read_be32(const unsigned char* p) {
+    return (static_cast<std::uint32_t>(p[0]) << 24) |
+           (static_cast<std::uint32_t>(p[1]) << 16) |
+           (static_cast<std::uint32_t>(p[2]) << 8) |
+           static_cast<std::uint32_t>(p[3]);
+}
+
+std::uint64_t read_be64(const unsigned char* p) {
+    return (static_cast<std::uint64_t>(read_be32(p)) << 32) |
+           static_cast<std::uint64_t>(read_be32(p + 4));
+}
+
+/// 从已落盘的 MP4 文件头解析顶层 box 链，精确计算 moov 所在字节区间。
+/// 若 moov 在文件头（faststart），返回 faststart=true；若位于 mdat 之后，返回 [moov_start, file_size)。
+bool probe_mp4_moov_bytes(const std::string& full_path, std::int64_t file_size, std::int64_t* out_start, std::int64_t* out_end, bool* out_faststart) {
+    if (full_path.empty() || file_size < 16) return false;
+    std::ifstream ifs(std::filesystem::u8path(full_path), std::ios::binary);
+    if (!ifs) return false;
+    constexpr std::size_t kHeaderBuf = 64 * 1024;
+    std::vector<unsigned char> buf(std::min<std::size_t>(kHeaderBuf, static_cast<std::size_t>(file_size)));
+    ifs.read(reinterpret_cast<char*>(buf.data()), static_cast<std::streamsize>(buf.size()));
+    const std::size_t got = static_cast<std::size_t>(ifs.gcount());
+    if (got < 16) return false;
+    // 校验首个 box 为 ftyp，兼容扩展名不规范的 MP4/M4V/MOV
+    if (std::memcmp(buf.data() + 4, "ftyp", 4) != 0) return false;
+
+    std::uint64_t pos = 0;
+    const std::uint64_t fsize = static_cast<std::uint64_t>(file_size);
+    while (pos + 8 <= got) {
+        const unsigned char* hdr = buf.data() + pos;
+        std::uint64_t box_size = read_be32(hdr);
+        const char* type = reinterpret_cast<const char*>(hdr + 4);
+        std::uint64_t hdr_len = 8;
+        if (box_size == 1) {
+            if (pos + 16 > got) break;
+            box_size = read_be64(hdr + 8);
+            hdr_len = 16;
+        } else if (box_size == 0) {
+            box_size = fsize - pos;
+        }
+        if (box_size < hdr_len || pos + box_size > fsize + 16) break;
+
+        if (std::memcmp(type, "moov", 4) == 0) {
+            const std::uint64_t end = std::min(fsize, pos + box_size);
+            if (out_faststart) *out_faststart = (pos < (4ULL * 1024 * 1024));
+            if (out_start) *out_start = static_cast<std::int64_t>(pos);
+            if (out_end) *out_end = static_cast<std::int64_t>(end);
+            return true;
+        }
+        if (std::memcmp(type, "mdat", 4) == 0) {
+            const std::uint64_t after_mdat = pos + box_size;
+            if (after_mdat < fsize) {
+                // 大多数非 faststart MP4 的 moov 紧随 mdat 之后，直接精准锁定 [after_mdat, file_size)
+                if (out_faststart) *out_faststart = false;
+                if (out_start) *out_start = static_cast<std::int64_t>(after_mdat);
+                if (out_end) *out_end = file_size;
+                return true;
+            }
+            return false;
+        }
+        pos += box_size;
+    }
+    return false;
+}
+
+} // namespace
+
+bool TorrentEngine::resolve_meta_tail_pieces(
+    const StreamTarget& target,
+    int* out_tail_start,
+    int* out_tail_end,
+    bool* out_exact_moov,
+    bool* out_faststart
+) {
+    if (!target.handle.is_valid() || target.file_size <= 0) return false;
+    auto ti = target.handle.torrent_file();
+    if (!ti) return false;
+    const std::int64_t pl = ti->piece_length();
+    if (pl <= 0) return false;
+    const int total = ti->num_pieces();
+    const auto clamp_piece = [total](std::int64_t p) -> int {
+        return static_cast<int>(std::clamp<std::int64_t>(p, 0, total - 1));
+    };
+
+    const std::int64_t file_start = target.file_offset_in_torrent;
+    const std::int64_t file_end = file_start + target.file_size;
+    const int head_start = clamp_piece(file_start / pl);
+    const std::string key = target.info_hash_hex + ":" + std::to_string(target.file_index);
+
+    {
+        std::lock_guard<std::mutex> lock(mu_);
+        auto it = cached_moov_ranges_.find(key);
+        if (it != cached_moov_ranges_.end()) {
+            if (out_exact_moov) *out_exact_moov = true;
+            if (out_faststart) *out_faststart = it->second.faststart;
+            if (it->second.faststart) return false;
+            if (out_tail_start) *out_tail_start = it->second.start_piece;
+            if (out_tail_end) *out_tail_end = it->second.end_piece;
+            return true;
+        }
+    }
+
+    // 头部首片落盘后立即解析 MP4 顶层 box，精准锁定 moov 所在分片范围
+    if (target.handle.have_piece(lt::piece_index_t(head_start)) && !target.full_path.empty()) {
+        std::int64_t moov_s = 0;
+        std::int64_t moov_e = 0;
+        bool faststart = false;
+        if (probe_mp4_moov_bytes(target.full_path, target.file_size, &moov_s, &moov_e, &faststart) && moov_e > moov_s) {
+            MoovRange mr;
+            mr.faststart = faststart;
+            mr.start_piece = clamp_piece((file_start + moov_s) / pl);
+            mr.end_piece = clamp_piece((file_start + moov_e - 1) / pl);
+            {
+                std::lock_guard<std::mutex> lock(mu_);
+                cached_moov_ranges_[key] = mr;
+            }
+            if (out_exact_moov) *out_exact_moov = true;
+            if (out_faststart) *out_faststart = faststart;
+            if (faststart) return false;
+            if (out_tail_start) *out_tail_start = mr.start_piece;
+            if (out_tail_end) *out_tail_end = mr.end_piece;
+            return true;
+        }
+    }
+
+    // 首片未完成或非 MP4：大文件（≥4 MiB 分片）仅先取末尾最多 2 片，避免盲目拉取 32 MiB 摊薄带宽
+    const std::int64_t fallback_cap = pl >= (4LL * 1024 * 1024)
+        ? std::min<std::int64_t>(2LL * pl, kTailPrefetchLarge)
+        : tail_prefetch_for_file(target.file_size);
+    const std::int64_t tail_bytes = std::min(fallback_cap, target.file_size);
+    if (out_tail_start) *out_tail_start = clamp_piece(std::max(file_start, file_end - tail_bytes) / pl);
+    if (out_tail_end) *out_tail_end = clamp_piece((file_end - 1) / pl);
+    if (out_exact_moov) *out_exact_moov = false;
+    if (out_faststart) *out_faststart = false;
+    return true;
+}
+
+void TorrentEngine::apply_file_middle_priority(
+    const StreamTarget& target,
+    int head_end,
+    int tail_start,
+    int tail_end,
+    lt::download_priority_t prio
+) {
+    auto ti = target.handle.torrent_file();
+    if (!ti) return;
+    const std::int64_t pl = ti->piece_length();
+    if (pl <= 0) return;
+    const int total = ti->num_pieces();
+    const auto clamp_piece = [total](std::int64_t p) -> int {
+        return static_cast<int>(std::clamp<std::int64_t>(p, 0, total - 1));
+    };
+    const int file_first = clamp_piece(target.file_offset_in_torrent / pl);
+    const int file_last = clamp_piece((target.file_offset_in_torrent + target.file_size - 1) / pl);
+    for (int p = file_first; p <= file_last; ++p) {
+        if (p <= head_end) continue;
+        if (tail_start >= 0 && p >= tail_start && p <= tail_end) continue;
+        const lt::piece_index_t pi(p);
+        if (target.handle.have_piece(pi)) continue;
+        if (target.handle.piece_priority(pi) != prio) {
+            target.handle.piece_priority(pi, prio);
+        }
+    }
+}
+
+void TorrentEngine::notify_piece_finished(const lt::torrent_handle& h) {
+    if (!h.is_valid() || !h.torrent_file()) return;
+    const std::string hex = hash_hex_of(h);
+    std::vector<int> active_files;
+    {
+        std::lock_guard<std::mutex> lock(mu_);
+        const std::string prefix = hex + ":";
+        for (const auto& key : startup_gate_active_) {
+            if (key.rfind(prefix, 0) == 0) {
+                try {
+                    active_files.push_back(std::stoi(key.substr(prefix.size())));
+                } catch (...) {
+                }
+            }
+        }
+    }
+    if (active_files.empty()) return;
+    for (int fi : active_files) {
+        StreamTarget target;
+        if (resolve_stream_target(hex, fi, &target)) {
+            prewarm_file_metadata(target);
+        }
+    }
+}
+
 bool TorrentEngine::is_tail_region(const StreamTarget& target, std::int64_t file_pos) const {
     if (!target.handle.is_valid() || target.file_size <= 0) return false;
     auto ti = target.handle.torrent_file();
@@ -1515,12 +1819,14 @@ void TorrentEngine::prewarm_torrent_file(const lt::torrent_handle& h, int file_i
     if (file_index < 0 || file_index >= ti->num_files()) return;
     const auto& storage = ti->layout();
     const lt::file_index_t fi(file_index);
+    const auto st = h.status(lt::torrent_handle::query_save_path);
     StreamTarget target;
     target.handle = h;
     target.info_hash_hex = hash_hex_of(h);
     target.file_index = file_index;
     target.file_size = storage.file_size(fi);
     target.file_offset_in_torrent = storage.file_offset(fi);
+    target.full_path = (fs::path(st.save_path) / storage.file_path(fi)).string();
     if (target.file_size <= 0) return;
     prewarm_file_metadata(target);
 }
@@ -1537,34 +1843,77 @@ void TorrentEngine::prewarm_file_metadata(const StreamTarget& target) {
     };
 
     const std::int64_t file_start = target.file_offset_in_torrent;
-    const std::int64_t file_end = file_start + target.file_size;
     const int head_start = clamp_piece(file_start / pl);
     const int head_end = clamp_piece((file_start + std::min(kHeadPrefetchBytes, target.file_size) - 1) / pl);
-    const std::int64_t tail_bytes = std::min(tail_prefetch_for_file(target.file_size), target.file_size);
-    const int tail_start = clamp_piece(std::max(file_start, file_end - tail_bytes) / pl);
-    const int tail_end = clamp_piece((file_end - 1) / pl);
+    int tail_start = -1;
+    int tail_end = -1;
+    bool exact_moov = false;
+    bool faststart = false;
+    const bool has_tail = resolve_meta_tail_pieces(target, &tail_start, &tail_end, &exact_moov, &faststart);
 
     target.handle.set_flags(lt::torrent_flags::sequential_download);
 
-    // 头部元信息分片最先下完（ftyp / EBML / faststart moov）
-    int h_idx = 0;
+    std::vector<int> missing_head;
     for (int p = head_start; p <= head_end; ++p) {
-        const lt::piece_index_t pi(p);
-        if (target.handle.have_piece(pi)) continue;
-        target.handle.piece_priority(pi, lt::top_priority);
-        target.handle.set_piece_deadline(pi, h_idx * 20);
-        ++h_idx;
+        if (!target.handle.have_piece(lt::piece_index_t(p))) missing_head.push_back(p);
     }
-    // 尾部元信息从最末尾倒序提权（MP4 moov 通常紧贴文件尾），仅给最后 3 个未完片加紧 deadline 避免摊薄带宽
-    int t_idx = 0;
-    for (int p = tail_end; p >= tail_start; --p) {
-        const lt::piece_index_t pi(p);
-        if (target.handle.have_piece(pi)) continue;
-        target.handle.piece_priority(pi, lt::top_priority);
-        if (t_idx < 3) {
-            target.handle.set_piece_deadline(pi, 60 + t_idx * 25);
+    std::vector<int> missing_tail;
+    if (has_tail) {
+        // 已知精确 MP4 moov 起点时从正序首片先取；否则从最末尾倒序收拢
+        if (exact_moov) {
+            for (int p = tail_start; p <= tail_end; ++p) {
+                if (!target.handle.have_piece(lt::piece_index_t(p))) missing_tail.push_back(p);
+            }
+        } else {
+            for (int p = tail_end; p >= tail_start; --p) {
+                if (!target.handle.have_piece(lt::piece_index_t(p))) missing_tail.push_back(p);
+            }
         }
-        ++t_idx;
+    }
+
+    const std::string key = target.info_hash_hex + ":" + std::to_string(target.file_index);
+    if (missing_head.empty() && missing_tail.empty()) {
+        bool was_gated = false;
+        {
+            std::lock_guard<std::mutex> lock(mu_);
+            was_gated = startup_gate_active_.erase(key) > 0;
+        }
+        if (was_gated) {
+            // 元信息全部就绪：立刻释放中部默认优先级并把当前起播片提权
+            apply_file_middle_priority(target, head_end, -1, -1, lt::default_priority);
+            prioritize_stream_range(target, 0, kLookaheadBytes, /*is_seek=*/false, /*is_metadata_only=*/false);
+        }
+        return;
+    }
+
+    bool entering_gate = false;
+    {
+        std::lock_guard<std::mutex> lock(mu_);
+        entering_gate = startup_gate_active_.insert(key).second;
+    }
+    if (entering_gate || exact_moov) {
+        // 起播元信息门控：非首尾分片置为 dont_download，杜绝节点在 moov 完成前跑去下载中部冷门片
+        apply_file_middle_priority(target, head_end, has_tail ? tail_start : -1, has_tail ? tail_end : -1, lt::dont_download);
+    }
+
+    // 大分片（≥4 MiB）同时最多只挂 2 个 time-critical 分片，避免带宽摊薄导致“下了 50MB 却 0 片完成”
+    const int max_critical = pl >= (4LL * 1024 * 1024) ? 2 : 3;
+    int assigned = 0;
+    for (int p : missing_head) {
+        const lt::piece_index_t pi(p);
+        target.handle.piece_priority(pi, lt::top_priority);
+        if (assigned < max_critical) {
+            target.handle.set_piece_deadline(pi, assigned * 40);
+            ++assigned;
+        }
+    }
+    for (int p : missing_tail) {
+        const lt::piece_index_t pi(p);
+        target.handle.piece_priority(pi, lt::top_priority);
+        if (assigned < max_critical) {
+            target.handle.set_piece_deadline(pi, 60 + assigned * 40);
+            ++assigned;
+        }
     }
 }
 
@@ -1600,7 +1949,6 @@ void TorrentEngine::prioritize_stream_range(
     };
 
     const std::int64_t file_start = target.file_offset_in_torrent;
-    const std::int64_t file_end = file_start + target.file_size;
     const std::int64_t clamped_pos = std::clamp<std::int64_t>(file_pos, 0, target.file_size - 1);
     const int cur_p = clamp_piece((file_start + clamped_pos) / pl);
     // Range: bytes=0- 传入的 bytes_hint 可能是整部电影体积（数 GB），
@@ -1609,35 +1957,107 @@ void TorrentEngine::prioritize_stream_range(
     const int lookahead_end = clamp_piece((file_start + std::min(clamped_pos + window_bytes, target.file_size - 1)) / pl);
     const int head_start = clamp_piece(file_start / pl);
     const int head_end = clamp_piece((file_start + std::min(kHeadPrefetchBytes, target.file_size) - 1) / pl);
-    const std::int64_t tail_bytes = std::min(tail_prefetch_for_file(target.file_size), target.file_size);
-    const int tail_start = clamp_piece(std::max(file_start, file_end - tail_bytes) / pl);
-    const int tail_end = clamp_piece((file_end - 1) / pl);
+    int tail_start = -1;
+    int tail_end = -1;
+    bool exact_moov = false;
+    bool faststart = false;
+    const bool has_tail = resolve_meta_tail_pieces(target, &tail_start, &tail_end, &exact_moov, &faststart);
 
     // 边下边播期间启用顺序下载，避免带宽分散到中部随机分片
     target.handle.set_flags(lt::torrent_flags::sequential_download);
 
-    // 仅主播放流发生大幅 Seek（超过 2 个分片）时才清空旧 deadline，
-    // 避免并发尾部 moov 探测或旧连接残留误清主播放窗口
-    const bool is_tail_probe = is_metadata_only || (cur_p >= tail_start && cur_p <= tail_end);
-    int old_p = -1;
-    if (!is_tail_probe) {
-        std::lock_guard<std::mutex> lock(mu_);
-        const std::string key = target.info_hash_hex + ":" + std::to_string(target.file_index);
-        auto it = last_stream_piece_.find(key);
-        if (is_seek && it != last_stream_piece_.end() && std::abs(cur_p - it->second) > 2) {
-            old_p = it->second;
-            // 注意：libtorrent clear_time_critical() 会把原 time-critical 分片降为 low_priority(1)，
-            // 下方会立即恢复未完成首尾元信息与新窗口的 top_priority
-            target.handle.clear_piece_deadlines();
+    // 检查是否仍处于起播元信息门控阶段：
+    // 若头部或精确 moov（或兜底末尾 2 片）尚未就绪，绝不允许 cur_p+1..cur_p+3 抢占带宽
+    std::vector<int> missing_head;
+    for (int p = head_start; p <= head_end; ++p) {
+        if (!target.handle.have_piece(lt::piece_index_t(p))) missing_head.push_back(p);
+    }
+    std::vector<int> missing_tail;
+    if (has_tail) {
+        if (exact_moov) {
+            for (int p = tail_start; p <= tail_end; ++p) {
+                if (!target.handle.have_piece(lt::piece_index_t(p))) missing_tail.push_back(p);
+            }
+        } else {
+            for (int p = tail_end; p >= tail_start; --p) {
+                if (!target.handle.have_piece(lt::piece_index_t(p))) missing_tail.push_back(p);
+            }
         }
-        last_stream_piece_[key] = cur_p;
+    }
+
+    const bool is_tail_probe = is_metadata_only || (has_tail && cur_p >= tail_start && cur_p <= tail_end);
+    const std::string key = target.info_hash_hex + ":" + std::to_string(target.file_index);
+    const bool meta_pending = !missing_head.empty() || !missing_tail.empty();
+    const bool is_mid_seek = is_seek && !is_tail_probe && cur_p > head_end + 1;
+
+    if (meta_pending && !is_mid_seek) {
+        // 起播门控期间清空之前可能残留的 mdat deadline（如 piece 1/2），100% 聚焦 head 与 exact moov
+        bool entering_gate = false;
+        {
+            std::lock_guard<std::mutex> lock(mu_);
+            entering_gate = startup_gate_active_.insert(key).second;
+            last_stream_piece_[key] = cur_p;
+        }
+        if (entering_gate || is_tail_probe) {
+            target.handle.clear_piece_deadlines();
+            apply_file_middle_priority(target, head_end, has_tail ? tail_start : -1, has_tail ? tail_end : -1, lt::dont_download);
+        }
+        const int max_critical = pl >= (4LL * 1024 * 1024) ? 2 : 3;
+        int assigned = 0;
+        // 若播放器正明确请求某个未完的 tail/moov 分片，优先将该片置顶（0ms）
+        if (is_tail_probe && !target.handle.have_piece(lt::piece_index_t(cur_p))) {
+            const lt::piece_index_t pi(cur_p);
+            target.handle.piece_priority(pi, lt::top_priority);
+            target.handle.set_piece_deadline(pi, 0);
+            ++assigned;
+        }
+        for (int p : missing_head) {
+            if (is_tail_probe && p == cur_p) continue;
+            const lt::piece_index_t pi(p);
+            target.handle.piece_priority(pi, lt::top_priority);
+            if (assigned < max_critical) {
+                target.handle.set_piece_deadline(pi, assigned * 40);
+                ++assigned;
+            }
+        }
+        for (int p : missing_tail) {
+            if (is_tail_probe && p == cur_p) continue;
+            const lt::piece_index_t pi(p);
+            target.handle.piece_priority(pi, lt::top_priority);
+            if (assigned < max_critical) {
+                target.handle.set_piece_deadline(pi, 60 + assigned * 40);
+                ++assigned;
+            }
+        }
+        return;
+    }
+
+    // 若刚退出起播门控，恢复整个文件的默认优先级
+    bool left_gate = false;
+    int old_p = -1;
+    {
+        std::lock_guard<std::mutex> lock(mu_);
+        left_gate = startup_gate_active_.erase(key) > 0;
+        if (!is_tail_probe) {
+            auto it = last_stream_piece_.find(key);
+            if (is_seek && it != last_stream_piece_.end() && std::abs(cur_p - it->second) > 2) {
+                old_p = it->second;
+                // 注意：libtorrent clear_time_critical() 会把原 time-critical 分片降为 low_priority(1)，
+                // 下方会立即恢复未完成首尾元信息与新窗口的 top_priority
+                target.handle.clear_piece_deadlines();
+            }
+            last_stream_piece_[key] = cur_p;
+        }
+    }
+    if (left_gate) {
+        apply_file_middle_priority(target, head_end, has_tail ? tail_start : -1, has_tail ? tail_end : -1, lt::default_priority);
     }
 
     if (old_p >= 0) {
         const int old_end = clamp_piece(old_p + static_cast<int>((kMaxLookaheadBytes + pl - 1) / pl));
         for (int p = old_p; p <= old_end; ++p) {
             const bool keep_head = p >= head_start && p <= head_end;
-            const bool keep_tail = p >= tail_start && p <= tail_end;
+            const bool keep_tail = has_tail && p >= tail_start && p <= tail_end;
             const bool keep_cur = p >= cur_p && p <= lookahead_end;
             if (!keep_head && !keep_tail && !keep_cur && target.handle.piece_priority(lt::piece_index_t(p)) > lt::default_priority) {
                 target.handle.piece_priority(lt::piece_index_t(p), lt::default_priority);
@@ -1645,52 +2065,41 @@ void TorrentEngine::prioritize_stream_range(
         }
     }
 
-    // 严格按播放紧急度编排 time-critical deadline：
-    // 1) 当前请求位置 cur_p / cur_p+1 (0ms / 80ms)
-    // 2) 未完成的头部元信息分片 (120ms+)
-    // 3) 未完成的尾部元信息分片，从最末尾倒序最多 3 片 (200ms+)
-    // 4) 当前窗口后续分片 cur_p+2 / cur_p+3 (320ms / 450ms) 及滑窗高优先级 (priority 6)
-    const int cur_top_end = std::min(cur_p + 1, lookahead_end);
-    for (int p = cur_p; p <= cur_top_end; ++p) {
+    // 正常播放 / 中段 Seek 调度：大分片（≥4 MiB）控制活跃 time-critical 上限避免摊薄
+    const int max_critical = pl >= (4LL * 1024 * 1024) ? 2 : 4;
+    int assigned = 0;
+    for (int p = cur_p; p <= lookahead_end && assigned < max_critical; ++p) {
         const lt::piece_index_t pi(p);
         if (target.handle.have_piece(pi)) continue;
         target.handle.piece_priority(pi, lt::top_priority);
-        target.handle.set_piece_deadline(pi, p == cur_p ? 0 : 80);
+        target.handle.set_piece_deadline(pi, assigned == 0 ? 0 : (assigned * 100));
+        ++assigned;
     }
 
-    int h_idx = 0;
-    for (int p = head_start; p <= head_end; ++p) {
+    for (int p : missing_head) {
         const lt::piece_index_t pi(p);
-        if (target.handle.have_piece(pi)) continue;
         target.handle.piece_priority(pi, lt::top_priority);
-        if (p < cur_p || p > cur_top_end) {
-            target.handle.set_piece_deadline(pi, 120 + h_idx * 25);
-            ++h_idx;
+        if (assigned < max_critical + 1) {
+            target.handle.set_piece_deadline(pi, 180 + assigned * 30);
+            ++assigned;
         }
     }
-
-    int t_idx = 0;
-    for (int p = tail_end; p >= tail_start; --p) {
+    for (int p : missing_tail) {
         const lt::piece_index_t pi(p);
-        if (target.handle.have_piece(pi)) continue;
         target.handle.piece_priority(pi, lt::top_priority);
-        if ((p < cur_p || p > cur_top_end) && t_idx < 3) {
-            target.handle.set_piece_deadline(pi, 200 + t_idx * 30);
-            ++t_idx;
+        if (assigned < max_critical + 1) {
+            target.handle.set_piece_deadline(pi, 220 + assigned * 30);
+            ++assigned;
         }
     }
 
     constexpr lt::download_priority_t kStreamHighPriority{6};
-    for (int p = cur_p + 2; p <= lookahead_end; ++p) {
+    for (int p = cur_p + 1; p <= lookahead_end; ++p) {
         const lt::piece_index_t pi(p);
         if (target.handle.have_piece(pi)) continue;
-        const bool is_meta = (p >= head_start && p <= head_end) || (p >= tail_start && p <= tail_end);
+        const bool is_meta = (p >= head_start && p <= head_end) || (has_tail && p >= tail_start && p <= tail_end);
         if (!is_meta && target.handle.piece_priority(pi) < kStreamHighPriority) {
             target.handle.piece_priority(pi, kStreamHighPriority);
-        }
-        const int offset_pieces = p - cur_p;
-        if (!is_meta && offset_pieces < 4) {
-            target.handle.set_piece_deadline(pi, offset_pieces == 2 ? 320 : 450);
         }
     }
 }

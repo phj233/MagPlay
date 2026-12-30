@@ -251,6 +251,22 @@ void LocalHttpServer::register_routes() {
         const std::int64_t start_pos = (!req.ranges.empty() && req.ranges[0].first >= 0 && req.ranges[0].first < target.file_size)
             ? static_cast<std::int64_t>(req.ranges[0].first)
             : 0;
+        if (is_preview) {
+            // 预览探测分片未就绪时在响应头发出前返回 503，避免发出 206 后中断空 body
+            auto ti = target.handle.torrent_file();
+            if (!ti || ti->piece_length() <= 0) {
+                write_json(res, 503, {{"error", "metadata not ready"}});
+                return;
+            }
+            const auto start_piece = libtorrent::piece_index_t(
+                static_cast<int>((target.file_offset_in_torrent + start_pos) / ti->piece_length())
+            );
+            if (!engine_.wait_for_piece(target.handle, start_piece, std::chrono::milliseconds(300))) {
+                res.set_header("Retry-After", "1");
+                write_json(res, 503, {{"error", "piece not ready"}});
+                return;
+            }
+        }
         const bool is_tail_probe = engine_.is_tail_region(target, start_pos);
         std::uint64_t stream_gen = 0;
         if (!is_preview) {
@@ -264,10 +280,11 @@ void LocalHttpServer::register_routes() {
         const auto file_size = static_cast<std::size_t>(target.file_size);
         auto reader_target = std::move(target);
         auto last_piece = std::make_shared<std::atomic<int>>(-1);
+        auto cached_ifs = std::make_shared<std::ifstream>();
         res.set_content_provider(
             file_size,
             mime.c_str(),
-            [this, reader_target, last_piece, is_preview, is_tail_probe, stream_gen](
+            [this, reader_target, last_piece, cached_ifs, is_preview, is_tail_probe, stream_gen](
                 std::size_t offset,
                 std::size_t length,
                 httplib::DataSink& sink
@@ -321,17 +338,20 @@ void LocalHttpServer::register_routes() {
                     }
                 }
 
-                std::ifstream ifs(std::filesystem::u8path(reader_target.full_path), std::ios::binary);
-                if (!ifs) return false;
-                ifs.seekg(cur_pos, std::ios::beg);
+                if (!cached_ifs->is_open()) {
+                    cached_ifs->open(std::filesystem::u8path(reader_target.full_path), std::ios::binary);
+                    if (!cached_ifs->is_open()) return false;
+                }
+                cached_ifs->clear();
+                cached_ifs->seekg(cur_pos, std::ios::beg);
                 constexpr std::size_t kChunk = 64 * 1024;
                 std::vector<char> buf(std::min(batch_len, kChunk));
                 std::size_t remaining = batch_len;
                 while (remaining > 0) {
                     if (should_abort()) return false;
                     const std::size_t want = std::min(remaining, buf.size());
-                    ifs.read(buf.data(), static_cast<std::streamsize>(want));
-                    const std::streamsize got = ifs.gcount();
+                    cached_ifs->read(buf.data(), static_cast<std::streamsize>(want));
+                    const std::streamsize got = cached_ifs->gcount();
                     if (got <= 0) return false;
                     if (!sink.write(buf.data(), static_cast<std::size_t>(got))) {
                         return false;

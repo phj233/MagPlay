@@ -98,6 +98,7 @@ public:
     bool resolve_stream_target(const std::string& id_or_hash, int file_index, StreamTarget* out);
     bool is_tail_region(const StreamTarget& target, std::int64_t file_pos) const;
     void prewarm_file_metadata(const StreamTarget& target);
+    void get_aggregate_rates(std::int64_t* download_bps, std::int64_t* upload_bps) const;
     std::uint64_t register_stream_request(const StreamTarget& target);
     bool is_stream_generation_current(const StreamTarget& target, std::uint64_t gen) const;
     void prioritize_stream_range(
@@ -152,6 +153,20 @@ private:
     void rebuild_ip_filter_locked();
     void scan_anti_leech_peers();
     void prewarm_torrent_file(const libtorrent::torrent_handle& h, int file_index);
+    struct MoovRange {
+        bool faststart = false;
+        int start_piece = -1;
+        int end_piece = -1;
+    };
+    bool resolve_meta_tail_pieces(
+        const StreamTarget& target,
+        int* out_tail_start,
+        int* out_tail_end,
+        bool* out_exact_moov,
+        bool* out_faststart
+    );
+    void apply_file_middle_priority(const StreamTarget& target, int head_end, int tail_start, int tail_end, libtorrent::download_priority_t prio);
+    void notify_piece_finished(const libtorrent::torrent_handle& h);
 
     mutable std::mutex mu_;
     mutable std::mutex player_state_mu_;
@@ -178,14 +193,16 @@ private:
     std::unordered_map<std::string, int> hash_to_id_;
     std::unordered_map<std::string, int> last_stream_piece_;
     std::unordered_map<std::string, std::uint64_t> stream_generations_;
+    std::unordered_map<std::string, MoovRange> cached_moov_ranges_;
+    std::unordered_set<std::string> startup_gate_active_;
     std::unordered_set<std::string> anti_leech_blocked_ips_;
     libtorrent::ip_filter user_ip_filter_;
-    libtorrent::ip_filter anti_leech_filter_;
     bool has_user_ip_filter_ = false;
     int next_id_ = 1;
     std::chrono::steady_clock::time_point last_net_sync_{};
     std::chrono::steady_clock::time_point last_resume_save_{};
     std::chrono::steady_clock::time_point last_anti_leech_scan_{};
+    std::chrono::steady_clock::time_point last_auto_reannounce_{};
 };
 
 } // namespace magplay
