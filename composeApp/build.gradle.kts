@@ -130,13 +130,13 @@ compose.desktop {
             packageVersion = "1.0.0"
             description = "Cross-platform magnet streaming player"
             windows {
-                msiPackageVersion = "0.7.1"
+                msiPackageVersion = "0.8.0"
                 iconFile.set(project.file("src/desktopMain/packaging/magplay_icon.ico"))
                 menuGroup = "MagPlay"
                 shortcut = true
             }
             linux {
-                debPackageVersion = "0.7.1"
+                debPackageVersion = "0.8.0"
                 iconFile.set(project.file("src/desktopMain/packaging/magplay_icon.png"))
                 menuGroup = "AudioVideo"
             }

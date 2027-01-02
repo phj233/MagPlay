@@ -2,6 +2,33 @@
 
 本项目的所有重要变更均记录在此文件中，版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [v0.8.0] - 2027-01-02
+
+### ✨ 新特性
+- **桌面端双模播放（内嵌 `libmpv` + 外置播放器）**：接入 `MediaMP 0.7.2`（`mediamp-mpv-desktop` 与按系统/架构匹配的 `mediamp-mpv-runtime-*`），支持零拷贝 GPU-to-Skia 内嵌渲染与完整播放控制（倍速、音轨/字幕切换、实时字幕样式同步、画面比例与缩略图预览），同时提供设置项 `desktopPreferExternalPlayer` 偏好外置播放器与内嵌异常平滑回退。
+- **动态检测外置播放器（零硬编码路径）**：按系统原生机制自动检测——Windows 优先 **PotPlayer**（注册表 `App Paths` / `PATH` / `Uninstall` 子键），macOS 优先 **IINA**（`mdfind` / `open -Ra` / `PATH`），Linux 检测 `PATH` 与 `flatpak`；跨平台支持 `mpv`、`VLC` 与 `ffplay`。在播放器顶栏图标点击唤起外置播放器成功交接后，自动卸载并释放内嵌播放器原生资源。
+- **桌面端宽屏原生 `NavigationRail` 导航**：宽屏（`>= 720.dp`）使用 Miuix 原生 `NavigationRail` 与 `glassPanel` 悬浮圆角玻璃卡片（支持展开/收起，保留左侧垂直图标栏），窄屏继续保留双层 Backdrop 折射透镜底部导航栏；同步补齐 Windows `.ico`（BMP+PNG 混合多尺寸）、macOS `.icns`、Linux `.png` 应用图标与菜单项/快捷方式。
+
+### 🐛 问题修复
+- **修复桌面端点击拦截、窗口调整闪退与无法关闭**：移除 `AnimatedContent` 上方全屏悬浮 `Scaffold`（避免 `TopAppBarInputTrackerElement` 拦截同级页面 hitTest），改用透明 `Box` 与 `onSizeChanged` 同步安全边距；采用三层 Backdrop 分离（`ambientBackdrop` / `contentBackdrop` / `pageBackdrop`）消除自采样递归与负 padding 崩溃；安全退出流程使用 `withTimeoutOrNull(3.seconds)` 并在 `finally` 强制结束进程。
+- **修复 Windows OpenSSL / MSVC 崩溃与中文路径乱码**：`NativeLibtorrent` 启动前预加载 OpenSSL `4.x/3.x` DLL；MSVC 构建添加 `_DISABLE_CONSTEXPR_MUTEX_CONSTRUCTOR` 兼容 JBR 内置 `msvcp140.dll`；`magplay-libtorrent` 全链路切换为 `fs::u8path` 与 `.u8string()` 兼容中文等非 ASCII 路径；`ExternalPlayerLauncher` 改用 `Redirect.DISCARD` 避免管道阻塞死锁。
+- **修复桌面端外置播放器卡片点击被手势层拦截**：`PlayerVideoStage` 仅在 `controller != null` 时挂载播放手势与控制条浮层。
+- **修复 iOS `PlatformStorage` 目录判定**：修正 `documentDir()` 路径末尾斜杠与 `directoryExists()` 的目录标记判断（待 macOS CI 校验）。
+- **修复语言切换冗余刷新**：`LocalAppLocale.desktop` 仅在目标语言与当前默认值不同时调用 `Locale.setDefault()`。
+
+### ♻️ 重构与性能优化
+- **拆分 `magplay-libtorrent` 核心模块并优化热路径**：将单文件 `engine.cpp`（`2198` 行）拆分为 `engine.cpp`、`engine_helpers.{hpp,cpp}`、`engine_torrents.cpp`、`engine_stats.cpp`、`engine_streaming.cpp`；预创建 `resume_dir_`、复用 `alerts`/`finished_handles` 向量、查表实现 `sha1_hex`、零分配 `is_leech_client`、`collect_missing_meta_pieces` 预留容量、`http_server.cpp` 每流复用 `64 KiB` 读取缓冲并缓存 `torrent_info`，保持 MSVC C++ 零警告。
+- **KMP DTO 复用与大文件拆分**：移除重复的 `NativeTrackerAnnounceDetail`（复用 `TrackerAnnounceStatus`），抽离公开 `PlayerStatePayload` 复用；拆分 `MagPlayRouteHost.kt`、`PlayerStageGestures.kt`、`EngineMappers.kt`、`McpSettingsCodec.kt`（基于 `JsonNamingStrategy.SnakeCase` 直接序列化配置）与 `AndroidPlayerTrackFormatting.kt`，精简 `MagPlayApp.kt`、`LibtorrentHttpEngine.kt`、`SettingsViewModel.kt`、`PlayerVideoStage.kt`、`VideoPlayerSurface.android.kt` 与 `EnginePerformanceConfig.kt`。
+
+### 📦 体积瘦身与依赖清理
+- **桌面端应用 JAR 体积缩减 `42.92 MB`**：对 `mediamp-mpv` 与 `mediamp-mpv-runtime-*` 统一排除未使用的 Material Icons / Material3 依赖，移除未使用的 `jb-navigation-compose` 与冗余直接依赖 `miuix-squircle`，桌面端 `app/` 目录 JAR 从 `105.73 MB` 降至 `62.81 MB`。
+- **Android Release 瘦身**：启用 `isShrinkResources = true` 并扩展 `packaging.resources.excludes`；清理 6 个未使用的通用文案键。
+
+### 🔧 构建与版本
+- 统一版本为 `0.8.0`（Android `versionCode = 11`，iOS `CURRENT_PROJECT_VERSION = 11`；macOS `packageVersion` 按 jpackage 要求保持 `1.0.0`）；同步更新客户端默认标识 `MagPlay/0.8.0`（`-MP0800-`）与 MCP 服务版本号；Linux Desktop 启动参数补充 `--add-opens` 以适配 `miuix-window`。
+
+[v0.8.0]: https://github.com/phj233/MagPlay/compare/v0.7.1...v0.8.0
+
 ## [v0.7.1] - 2026-12-30
 
 ### ⚡ 性能与播放优化

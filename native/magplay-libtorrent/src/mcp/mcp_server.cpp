@@ -60,7 +60,7 @@ nlohmann::json McpServer::handle_rpc(const nlohmann::json& req) {
                 }},
                 {"serverInfo", {
                     {"name", "magplay-mcp"},
-                    {"version", "0.7.1"}
+                    {"version", "0.8.0"}
                 }}
             }}
         };
@@ -119,7 +119,7 @@ void McpServer::mount(httplib::Server& server) {
         for (const auto& t : tools_) names.push_back(t.name);
         const nlohmann::json info = {
             {"name", "magplay-mcp"},
-            {"version", "0.7.1"},
+            {"version", "0.8.0"},
             {"protocol", "2025-03-26"},
             {"transport", "streamable-http"},
             {"endpoint", "http://127.0.0.1:" + std::to_string(engine_.port()) + "/mcp"},

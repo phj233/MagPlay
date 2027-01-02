@@ -292,7 +292,7 @@
     <string name="engine_preset_streaming">边播低延迟</string>
     <string name="engine_preset_battery">省电轻量</string>
     <string name="engine_preset_custom">自定义</string>
-    <string name="engine_client_default">MagPlay 0.7.0（默认）</string>
+    <string name="engine_client_default">MagPlay 0.8.0（默认）</string>
     <string name="engine_client_custom">自定义</string>
     <string name="engine_status_restarting">正在热更新引擎…</string>
     <string name="engine_status_needs_restart">参数已修改，待重启应用</string>

@@ -292,7 +292,7 @@
     <string name="engine_preset_streaming">Low-Latency Streaming</string>
     <string name="engine_preset_battery">Power Saver</string>
     <string name="engine_preset_custom">Custom</string>
-    <string name="engine_client_default">MagPlay 0.7.0 (Default)</string>
+    <string name="engine_client_default">MagPlay 0.8.0 (Default)</string>
     <string name="engine_client_custom">Custom</string>
     <string name="engine_status_restarting">Hot-reloading engine…</string>
     <string name="engine_status_needs_restart">Modified, restart to apply</string>

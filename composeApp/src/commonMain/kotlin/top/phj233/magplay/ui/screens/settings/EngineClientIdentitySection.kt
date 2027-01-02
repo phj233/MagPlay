@@ -65,7 +65,7 @@ internal fun EngineClientIdentitySection(
         GlassSectionHeader(
             title = stringResource(Res.string.engine_client_identity_section),
             trailing = {
-                val label = config.resolveClientIdentity().first ?: "MagPlay 0.7.0"
+                val label = config.resolveClientIdentity().first ?: "MagPlay 0.8.0"
                 GlassBadge(text = label, tint = accent)
             },
         )

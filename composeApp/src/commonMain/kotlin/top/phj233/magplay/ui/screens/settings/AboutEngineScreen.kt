@@ -21,7 +21,7 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
-private const val VERSION_LABEL = "v0.7.1"
+private const val VERSION_LABEL = "v0.8.0"
 
 /**
  * 关于 MagPlay 页面编排壳，具体区块拆分为 AboutHeroSection 与 AboutInfoSections。

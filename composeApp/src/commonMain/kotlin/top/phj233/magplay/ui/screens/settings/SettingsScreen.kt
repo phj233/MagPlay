@@ -19,7 +19,7 @@ import top.phj233.magplay.ui.theme.MagPlayPalette
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
-private const val APP_VERSION = "0.7.0"
+private const val APP_VERSION = "0.8.0"
 
 /**
  * 设置主页编排壳，各独立分区拆分为同包 SettingsSections.kt，目录迁移弹层为 DownloadStorageSheet.kt。
