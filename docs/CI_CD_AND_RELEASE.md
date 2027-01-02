@@ -24,6 +24,9 @@
 ### Desktop（`build-desktop.yml`）
 - 打包 Windows MSI、Linux DEB 与 macOS DMG。
 - 因 macOS jpackage 限制 `CFBundleVersion` 主版本号必须 > 0，`composeApp/build.gradle.kts` 中通用 `packageVersion` 保持 `"1.0.0"`，`msiPackageVersion` / `debPackageVersion` 与项目版本同步。
+- 三端打包图标统一放在 `composeApp/src/desktopMain/packaging/`（`magplay_icon.ico` / `magplay_icon.icns` / `magplay_icon.png`），运行时窗口与 Dock/任务栏图标使用 `composeApp/src/desktopMain/resources/magplay_icon.png`。
+- Windows MSVC 构建启用 `_DISABLE_CONSTEXPR_MUTEX_CONSTRUCTOR`，避免 JBR 21 内置旧版 `msvcp140.dll` 下 `_Mtx_lock` 空指针崩溃；`NativeLibtorrent.kt` 兼容预加载 OpenSSL `4.x / 3.x` DLL（先 `libcrypto-*` 后 `libssl-*`）。
+- Linux 下已按 `miuix-window` 文档配置 `--add-opens` JVM 参数；`composeApp/src/desktopMain/resources/*.{dll,so,dylib}` 已加入 `.gitignore`，避免本地编译产物污染仓库。
 
 ### iOS（`build-ios.yml`）
 - runner：`macos-latest`；`IPHONEOS_DEPLOYMENT_TARGET="15.0"`。

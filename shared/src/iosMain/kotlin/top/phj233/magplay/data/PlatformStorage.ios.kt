@@ -2,16 +2,12 @@
 
 package top.phj233.magplay.data
 
-import platform.Foundation.NSDate
-import platform.Foundation.NSDocumentDirectory
-import platform.Foundation.NSFileManager
-import platform.Foundation.NSString
-import platform.Foundation.NSUTF8StringEncoding
-import platform.Foundation.NSUserDomainMask
-import platform.Foundation.create
-import platform.Foundation.stringWithContentsOfFile
-import platform.Foundation.timeIntervalSince1970
-import platform.Foundation.writeToFile
+import kotlinx.cinterop.BooleanVar
+import kotlinx.cinterop.alloc
+import kotlinx.cinterop.memScoped
+import kotlinx.cinterop.ptr
+import kotlinx.cinterop.value
+import platform.Foundation.*
 import top.phj233.magplay.i18n.I18n
 
 actual object PlatformStorage {
@@ -69,7 +65,10 @@ actual object PlatformStorage {
 
     actual fun directoryExists(path: String): Boolean {
         if (path.isBlank()) return false
-        return NSFileManager.defaultManager.fileExistsAtPath(path)
+        return memScoped {
+            val isDir = alloc<BooleanVar>()
+            NSFileManager.defaultManager.fileExistsAtPath(path, isDirectory = isDir.ptr) && isDir.value
+        }
     }
 
     actual fun readFileText(path: String): String? {
@@ -177,6 +176,6 @@ actual object PlatformStorage {
             directory = NSDocumentDirectory,
             inDomains = NSUserDomainMask,
         )
-        return urls.firstOrNull()?.toString()?.removePrefix("file://") ?: "."
+        return (urls.firstOrNull() as? NSURL)?.path?.trimEnd('/') ?: "."
     }
 }

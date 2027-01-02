@@ -3,7 +3,7 @@ package top.phj233.magplay.ui.i18n
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ProvidedValue
 import androidx.compose.runtime.compositionLocalOf
-import java.util.Locale
+import java.util.*
 
 actual object LocalAppLocale {
     private val defaultLocale: Locale = Locale.getDefault()
@@ -15,7 +15,9 @@ actual object LocalAppLocale {
     @Composable
     actual infix fun provides(value: String?): ProvidedValue<*> {
         val newLocale = if (value.isNullOrBlank()) defaultLocale else Locale.forLanguageTag(value)
-        Locale.setDefault(newLocale)
+        if (Locale.getDefault() != newLocale) {
+            Locale.setDefault(newLocale)
+        }
         return localAppLocale.provides(newLocale.toLanguageTag())
     }
 }

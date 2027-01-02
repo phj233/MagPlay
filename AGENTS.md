@@ -18,8 +18,12 @@
 ## UI 与 Miuix 规范
 
 - UI 全部优先使用 `miuix-glass` 玻璃材质与组件体系（悬浮顶栏、卡片、按钮、对话框、输入框、图标等），统一对齐 iOS Liquid Glass 视觉规范。
-- **Miuix 优先与文档先行**：**每次实现新页面、新组件或工具方法前，以及对现有 UI/交互做微调前，必须先查阅 https://compose-miuix-ui.github.io/miuix/zh_CN （及对应版本 `sources.jar`）确认是否已有现成组件、参数或工具方法**（如 `GlassBottomSheet`、`GlassDialog`、`GlassDropdownPreference`、`ArrowPreference`、`SwitchPreference`、`ScrollEndHaptic` 等），严禁重复造轮子。
-- 底部导航使用自定义 **`LiquidLensNavigationBar`**（复用 `miuix-blur` / `miuix-material` 实现双层 Backdrop 折射透镜与参数调节），勿退回平板指示器。
+- **Miuix 优先与文档先行**：**每次实现新页面、新组件或工具方法前，以及对现有 UI/交互做微调前，必须先查阅 https://compose-miuix-ui.github.io/miuix/zh_CN （及对应版本 `sources.jar`）确认是否已有现成组件、参数或工具方法**（如 `GlassBottomSheet`、`GlassDialog`、`GlassDropdownPreference`、`GlassNavigationRail`、`ArrowPreference`、`SwitchPreference`、`ScrollEndHaptic` 等），严禁重复造轮子。
+- **响应式导航与双层 Backdrop 约束**：
+  - 宽屏（`>= 720.dp`，Desktop / macOS / 大屏平板）固定使用 Miuix 原生 **`NavigationRail`** + `glassPanel` 材质（`>= 960.dp` 默认展开，收起仍保留左侧垂直图标栏，不飞向顶部胶囊）；窄屏保留自定义 **`LiquidLensNavigationBar`**（复用 `miuix-blur` / `miuix-material` 实现双层 Backdrop 折射透镜与参数调节）。
+  - 严禁采样循环与叠层拦截：采用三层 Backdrop 分离（`ambientBackdrop` 仅背景、`contentBackdrop` 背景+主体排除顶/底/侧栏、`pageBackdrop` 整窗排除外层浮层宿主）；**严禁在 `AnimatedContent` 上方叠放全屏 `Scaffold`**（Miuix `Scaffold` 的 `TopAppBarInputTrackerElement` 实现 `PointerInputModifierNode`，会截断同级兄弟 hitTest 导致页面无法点击），悬浮顶栏/底栏/Toast 仅用透明 `Box` 定位并用 `onSizeChanged` 同步安全内边距；浮层弹窗/菜单由外层 `Scaffold` 托管并采样 `pageBackdrop`。
+  - 主题级 `MiuixTheme` 已默认提供 `MiuixOverscrollFactory` 越界回弹，普通列表无需重复添加 `overScrollVertical()`（除非需上报 `overscrollOffset` 联动顶栏）。
+  - 如后续将 Desktop `Window` 升级为 `miuix-window` 的 `MiuixWindow` + `MiuixCaptionBar`：需把 `MiuixTheme` 放在 `MiuixWindow` 外层，且每个窗口作用域仅允许**一个**活跃的 `WindowDraggableArea`（Linux 端需保留 `--add-opens` JVM 参数）。
 - **权限最小化**：Android 13+ 不声明已失效的 `READ/WRITE_EXTERNAL_STORAGE`，亦不声明尚未使用的权限；设置页仅在 Android 未授权「所有文件访问权限」时展示授权入口。
 
 ## 架构、补丁与编码规范

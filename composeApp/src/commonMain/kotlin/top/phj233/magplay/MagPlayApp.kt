@@ -1,46 +1,43 @@
 package top.phj233.magplay
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
-import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.rememberResourceEnvironment
 import org.jetbrains.compose.resources.stringResource
-import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 import top.phj233.magplay.generated.resources.Res
 import top.phj233.magplay.generated.resources.common_back
 import top.phj233.magplay.generated.resources.nav_downloads
 import top.phj233.magplay.generated.resources.nav_history
 import top.phj233.magplay.generated.resources.nav_parse
+import top.phj233.magplay.generated.resources.nav_rail_collapse
+import top.phj233.magplay.generated.resources.nav_rail_expand
 import top.phj233.magplay.generated.resources.nav_settings
 import top.phj233.magplay.generated.resources.title_about_engine
 import top.phj233.magplay.generated.resources.title_download_detail
@@ -54,46 +51,34 @@ import top.phj233.magplay.generated.resources.title_player_settings
 import top.phj233.magplay.generated.resources.title_settings
 import top.phj233.magplay.generated.resources.title_tracker_manager
 import top.phj233.magplay.generated.resources.title_video_player
-import top.phj233.magplay.ui.state.EngineSessionController
 import top.phj233.magplay.ui.components.GlassGroup
+import top.phj233.magplay.ui.components.nav.LiquidLensNavigationBar
 import top.phj233.magplay.ui.platform.DeepLinkBridge
 import top.phj233.magplay.ui.platform.SystemBarsAppearance
-import top.phj233.magplay.ui.screens.downloads.DownloadDetailScreen
-import top.phj233.magplay.ui.screens.downloads.DownloadsScreen
-import top.phj233.magplay.ui.screens.history.HistoryScreen
-import top.phj233.magplay.ui.screens.home.HomeScreen
-import top.phj233.magplay.ui.screens.parse.ParseScreen
-import top.phj233.magplay.ui.screens.player.VideoPlayerScreen
-import top.phj233.magplay.ui.screens.settings.AboutEngineScreen
-import top.phj233.magplay.ui.screens.settings.EnginePerformanceScreen
-import top.phj233.magplay.ui.screens.settings.GlassAppearanceScreen
-import top.phj233.magplay.ui.screens.settings.PlayerSettingsScreen
-import top.phj233.magplay.ui.screens.settings.SettingsScreen
-import top.phj233.magplay.ui.screens.settings.TrackerManagerScreen
-import top.phj233.magplay.ui.state.DownloadsViewModel
-import top.phj233.magplay.ui.state.HistoryViewModel
-import top.phj233.magplay.ui.state.MagnetViewModel
-import top.phj233.magplay.ui.state.SettingsViewModel
+import top.phj233.magplay.ui.state.*
 import top.phj233.magplay.ui.theme.GlassConfigPresets
-import top.phj233.magplay.ui.theme.LiquidBackdropScene
+import top.phj233.magplay.ui.theme.LiquidAmbientBackground
 import top.phj233.magplay.ui.theme.LiquidGlassTheme
 import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.NavigationRail
+import top.yukonga.miuix.kmp.basic.NavigationRailDefaults
+import top.yukonga.miuix.kmp.basic.NavigationRailItem
+import top.yukonga.miuix.kmp.basic.NavigationRailValue
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.rememberNavigationRailState
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassIconButton
-import top.phj233.magplay.ui.components.nav.LiquidLensNavigationBar
 import top.yukonga.miuix.kmp.glass.GlassNavigationItem
 import top.yukonga.miuix.kmp.glass.GlassTopAppBar
+import top.yukonga.miuix.kmp.glass.glassPanel
+import top.yukonga.miuix.kmp.material.GlassShape
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.ChevronBackward
-import top.yukonga.miuix.kmp.icon.symbol.Download
-import top.yukonga.miuix.kmp.icon.symbol.Recent
-import top.yukonga.miuix.kmp.icon.symbol.Search
-import top.yukonga.miuix.kmp.icon.symbol.Settings
+import top.yukonga.miuix.kmp.icon.symbol.*
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import kotlin.time.Duration.Companion.seconds
 
 @Composable
 fun MagPlayApp() {
@@ -220,15 +205,32 @@ fun MagPlayApp() {
             is AppRoute.VideoPlayer -> stringResource(Res.string.title_video_player)
         }
         val backContentDesc = stringResource(Res.string.common_back)
+        val railExpandDesc = stringResource(Res.string.nav_rail_expand)
+        val railCollapseDesc = stringResource(Res.string.nav_rail_collapse)
         val glassConfig = settings.glassConfig
         val barMaterial = GlassConfigPresets.resolveMaterial(glassConfig, isDark)
         val barStyle = GlassConfigPresets.resolveStyle(isDark)
         val barStroke = GlassConfigPresets.resolveStroke(glassConfig, isDark)
+        val railMaterial = if (glassConfig.tintAlpha <= 0.01f && glassConfig.blurRadiusDp <= 0.5f) {
+            null
+        } else {
+            barMaterial
+        }
         val haptic = LocalHapticFeedback.current
 
         SystemBarsAppearance(isDark = isDark)
+        // 严格分层、杜绝任何 backdrop 自采样循环（Windows Skiko 下自采样/嵌套图层可引发栈溢出）：
+        // 1. ambientBackdrop：仅录制全屏环境光背景 -> 供页面内部按钮/分段栏采样
+        // 2. contentBackdrop：录制「背景 + 页面主体」 -> 仅由处于其外的顶栏、底栏与悬浮侧栏采样
+        // 3. pageBackdrop：录制完整窗口（不含外层浮层宿主） -> 供弹窗/底部弹层采样
+        val ambientBackdrop = rememberLayerBackdrop()
         val contentBackdrop = rememberLayerBackdrop()
         val pageBackdrop = rememberLayerBackdrop()
+        val density = LocalDensity.current
+        val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+        val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+        var measuredTopBarHeight by remember { mutableStateOf(0.dp) }
+        var measuredBottomBarHeight by remember { mutableStateOf(0.dp) }
 
         // 外层 Scaffold 仅负责托管 GlassDialog / GlassBottomSheet / GlassDropdownPreference 浮层，
         // 确保 pageBackdrop 排除浮层宿主，避免采样循环导致弹窗透明无模糊
@@ -236,14 +238,108 @@ fun MagPlayApp() {
             modifier = Modifier.fillMaxSize(),
             containerColor = Color.Transparent,
         ) { _ ->
-            Scaffold(
+            BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxSize()
                     .layerBackdrop(pageBackdrop),
-                popupHost = {},
-                containerColor = Color.Transparent,
-                topBar = {
-                    if (!isPlayerFullscreen) {
+            ) {
+                val useRail = maxWidth >= 720.dp
+                val showRail = useRail && !isPlayerFullscreen
+                val showTopBar = !isPlayerFullscreen
+                val showBottomBar = !useRail && isRoot && !isPlayerFullscreen
+                val scaffoldPadding = PaddingValues(
+                    top = if (showTopBar) {
+                        if (measuredTopBarHeight > 0.dp) measuredTopBarHeight else statusBarTop + 56.dp
+                    } else {
+                        0.dp
+                    },
+                    bottom = if (showBottomBar) {
+                        if (measuredBottomBarHeight > 0.dp) {
+                            measuredBottomBarHeight
+                        } else {
+                            navBarBottom +
+                                glassConfig.navHeightDp.coerceIn(48f, 72f).dp +
+                                glassConfig.navBottomMarginDp.coerceIn(0f, 28f).dp +
+                                10.dp
+                        }
+                    } else {
+                        navBarBottom
+                    },
+                )
+                val railState = rememberNavigationRailState(
+                    initialValue = if (maxWidth >= 960.dp) {
+                        NavigationRailValue.Expanded
+                    } else {
+                        NavigationRailValue.Collapsed
+                    },
+                )
+                val railContentInset by animateDpAsState(
+                    targetValue = when {
+                        !showRail -> 0.dp
+                        railState.isExpanded -> NavigationRailDefaults.ExpandedWidth + 10.dp
+                        else -> NavigationRailDefaults.MinWidth + 10.dp
+                    },
+                    animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 380f),
+                    label = "railContentInset",
+                )
+                val safeRailInset = railContentInset.coerceAtLeast(0.dp)
+
+                // 层 1 & 层 2：全屏环境光背景 + 页面主体（排除顶栏、底栏、悬浮侧栏与 Toast）
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .layerBackdrop(contentBackdrop),
+                ) {
+                    LiquidAmbientBackground(
+                        isDark = isDark,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .layerBackdrop(ambientBackdrop),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(start = safeRailInset),
+                    ) {
+                        MagPlayRouteHost(
+                            currentRoute = currentRoute,
+                            selectedTab = selectedTab,
+                            isDark = isDark,
+                            isPlayerFullscreen = isPlayerFullscreen,
+                            settings = settings,
+                            appliedEngineConfig = appliedEngineConfig,
+                            isRestartingEngine = isRestartingEngine,
+                            trackers = trackers,
+                            historyItems = historyItems,
+                            historyQuery = historyQuery,
+                            downloadsState = downloadsState,
+                            magnetState = magnetState,
+                            ambientBackdrop = ambientBackdrop,
+                            pageBackdrop = pageBackdrop,
+                            contentPadding = scaffoldPadding,
+                            magnetVm = magnetVm,
+                            historyVm = historyVm,
+                            downloadsVm = downloadsVm,
+                            settingsVm = settingsVm,
+                            onSelectTab = { selectedTab = it },
+                            onPush = push,
+                            onPop = pop,
+                            onOpenParse = openParse,
+                            onToggleFullscreen = { isPlayerFullscreen = !isPlayerFullscreen },
+                            onNotify = { localToast = it },
+                        )
+                    }
+                }
+
+                // 层 3：顶栏、底栏与 Toast（严格位于 contentBackdrop 之外，零自采样）
+                // 注意：不能在层 2 上方叠放全屏 Miuix Scaffold，否则其 TopAppBarInputTrackerElement
+                // （PointerInputModifierNode）会截断同级兄弟 hitTest，导致底层页面全部无法点击。
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(start = safeRailInset),
+                ) {
+                    if (showTopBar) {
                         GlassTopAppBar(
                             title = pageTitle,
                             backdrop = contentBackdrop,
@@ -253,6 +349,11 @@ fun MagPlayApp() {
                             material = barMaterial,
                             stroke = barStroke,
                             alpha = glassConfig.surfaceAlpha,
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .onSizeChanged { size ->
+                                    measuredTopBarHeight = with(density) { size.height.toDp() }
+                                },
                             navigationIcon = {
                                 if (!isRoot) {
                                     GlassIconButton(
@@ -276,258 +377,43 @@ fun MagPlayApp() {
                             },
                         )
                     }
-                },
-                bottomBar = {
-                    LiquidLensNavigationBar(
-                        items = navItems,
-                        selectedIndex = selectedTab,
-                        onSelect = { idx ->
-                            if (idx != selectedTab) {
-                                haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
-                            }
-                            selectedTab = idx
-                        },
-                        backdrop = contentBackdrop,
-                        isDark = isDark,
-                        visible = isRoot,
-                        style = barStyle,
-                        material = if (glassConfig.tintAlpha <= 0.01f && glassConfig.blurRadiusDp <= 0.5f) {
-                            null
-                        } else {
-                            barMaterial
-                        },
-                        stroke = barStroke,
-                        alpha = glassConfig.surfaceAlpha,
-                        height = glassConfig.navHeightDp.coerceIn(48f, 72f).dp,
-                        lensScale = glassConfig.navLensScale,
-                        lensIor = glassConfig.navLensIor,
-                        indicatorColor = GlassConfigPresets.resolveIndicatorColor(isDark),
-                        indicatorPressedColor = GlassConfigPresets.resolveIndicatorPressedColor(isDark),
-                        modifier = Modifier.padding(
-                            start = glassConfig.navHorizontalMarginDp.coerceIn(8f, 36f).dp,
-                            end = glassConfig.navHorizontalMarginDp.coerceIn(8f, 36f).dp,
-                            top = 10.dp,
-                            bottom = glassConfig.navBottomMarginDp.coerceIn(0f, 28f).dp,
-                        ),
-                    )
-                },
-            ) { scaffoldPadding ->
-                Box(modifier = Modifier.fillMaxSize()) {
-                    LiquidBackdropScene(
-                        backdrop = contentBackdrop,
-                        isDark = isDark,
-                    ) {
-                        AnimatedContent(
-                            targetState = currentRoute,
-                            transitionSpec = {
-                                if (targetState == AppRoute.Root) {
-                                    (fadeIn() + slideInHorizontally { -it / 6 }) togetherWith
-                                        (fadeOut() + slideOutHorizontally { it / 6 })
-                                } else {
-                                    (fadeIn() + slideInHorizontally { it / 6 }) togetherWith
-                                        (fadeOut() + slideOutHorizontally { -it / 6 })
+
+                    if (!useRail) {
+                        LiquidLensNavigationBar(
+                            items = navItems,
+                            selectedIndex = selectedTab,
+                            onSelect = { idx ->
+                                if (idx != selectedTab) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
                                 }
+                                selectedTab = idx
                             },
-                            label = "MagPlayRouteTransition",
-                        ) { route ->
-                            when (route) {
-                                AppRoute.Root -> when (selectedTab) {
-                                    0 -> HomeScreen(
-                                        isDark = isDark,
-                                        autoDetectClipboard = settings.autoDetectClipboard,
-                                        recentHistory = historyItems,
-                                        activeTasks = downloadsState.tasks,
-                                        contentPadding = scaffoldPadding,
-                                        onParseMagnet = openParse,
-                                        onOpenHistory = { selectedTab = 1 },
-                                        onOpenDownloadDetail = { hash -> push(AppRoute.DownloadDetail(hash)) },
-                                    )
-
-                                    1 -> HistoryScreen(
-                                        isDark = isDark,
-                                        items = historyItems,
-                                        query = historyQuery,
-                                        backdrop = contentBackdrop,
-                                        pageBackdrop = pageBackdrop,
-                                        contentPadding = scaffoldPadding,
-                                        onQueryChange = historyVm::updateQuery,
-                                        onAddManual = historyVm::addManual,
-                                        onUpdateEntry = historyVm::updateEntry,
-                                        onDeleteEntry = { entry, deleteFiles ->
-                                            historyVm.deleteEntry(entry.id)
-                                            downloadsVm.deleteByHash(entry.infoHash, deleteFiles) { msg ->
-                                                localToast = msg
-                                            }
-                                        },
-                                        onReparse = openParse,
-                                    )
-
-                                    2 -> DownloadsScreen(
-                                        isDark = isDark,
-                                        tasks = downloadsState.tasks,
-                                        backdrop = contentBackdrop,
-                                        contentPadding = scaffoldPadding,
-                                        onRefresh = downloadsVm::refreshNow,
-                                        onOpenDetail = { hash -> push(AppRoute.DownloadDetail(hash)) },
-                                        onTogglePause = downloadsVm::togglePause,
-                                        onReannounce = downloadsVm::reannounce,
-                                    )
-
-                                    else -> SettingsScreen(
-                                        isDark = isDark,
-                                        settings = settings,
-                                        enabledTrackerCount = trackers.count { it.enabled },
-                                        totalTrackerCount = trackers.size,
-                                        engineRunning = magnetVm.streamBaseUrl() != null,
-                                        backdrop = contentBackdrop,
-                                        pageBackdrop = pageBackdrop,
-                                        contentPadding = scaffoldPadding,
-                                        onThemeModeChange = settingsVm::setThemeMode,
-                                        onLanguageChange = settingsVm::setLanguage,
-                                        onDownloadDirChange = settingsVm::setDownloadDir,
-                                        onAutoDetectClipboardChange = settingsVm::setAutoDetectClipboard,
-                                        onOpenGlassAppearance = { push(AppRoute.GlassAppearance) },
-                                        onOpenPlayerSettings = { push(AppRoute.PlayerSettings) },
-                                        onOpenEnginePerformance = { push(AppRoute.EnginePerformance) },
-                                        onOpenTrackerManager = { push(AppRoute.TrackerManager) },
-                                        onOpenAbout = { push(AppRoute.AboutEngine) },
-                                    )
-                                }
-
-                                is AppRoute.ParseDetail -> ParseScreen(
-                                    isDark = isDark,
-                                    uiState = magnetState,
-                                    backdrop = contentBackdrop,
-                                    contentPadding = scaffoldPadding,
-                                    onRetry = { magnetVm.parse(route.magnetLink) },
-                                    onReannounce = magnetVm::reannounce,
-                                    onStreamFile = { info, index ->
-                                        magnetVm.startStream(info, index) {
-                                            push(AppRoute.VideoPlayer(info.infoHash, index))
-                                        }
-                                    },
-                                    onDownloadFile = { info, index -> magnetVm.startDownload(info, index) },
-                                    onNotify = { localToast = it },
-                                )
-
-                                is AppRoute.DownloadDetail -> DownloadDetailScreen(
-                                    isDark = isDark,
-                                    infoHash = route.infoHash,
-                                    initialTask = downloadsState.tasks.firstOrNull {
-                                        it.infoHash.equals(route.infoHash, ignoreCase = true)
-                                    },
-                                    backdrop = contentBackdrop,
-                                    pageBackdrop = pageBackdrop,
-                                    contentPadding = scaffoldPadding,
-                                    onFetchDetail = downloadsVm::fetchTaskDetail,
-                                    onTogglePause = downloadsVm::togglePause,
-                                    onReannounce = downloadsVm::reannounce,
-                                    onPlayFile = { task, index ->
-                                        magnetVm.openStreamFromTask(task, index) {
-                                            push(AppRoute.VideoPlayer(task.infoHash, index))
-                                        }
-                                    },
-                                    onDelete = { task, deleteFiles ->
-                                        downloadsVm.delete(task, deleteFiles)
-                                        pop()
-                                    },
-                                )
-
-                                AppRoute.TrackerManager -> TrackerManagerScreen(
-                                    isDark = isDark,
-                                    trackers = trackers,
-                                    autoUpdateTrackers = settings.autoUpdateTrackers,
-                                    trackerSubscriptionUrl = settings.trackerSubscriptionUrl,
-                                    backdrop = contentBackdrop,
-                                    pageBackdrop = pageBackdrop,
-                                    contentPadding = scaffoldPadding,
-                                    onAddTrackers = settingsVm::addTrackers,
-                                    onImportFromUrl = settingsVm::importTrackersFromUrl,
-                                    onSaveSubscription = settingsVm::updateTrackerSubscription,
-                                    onExportText = settingsVm::exportTrackersText,
-                                    onToggleTracker = settingsVm::toggleTracker,
-                                    onRemoveTracker = settingsVm::removeTracker,
-                                    onFetchBestTrackers = settingsVm::fetchBestTrackers,
-                                    onResetTrackers = settingsVm::resetTrackers,
-                                    onNotify = { localToast = it },
-                                )
-
-                                AppRoute.EnginePerformance -> EnginePerformanceScreen(
-                                    isDark = isDark,
-                                    config = settings.engineConfig,
-                                    appliedConfig = appliedEngineConfig,
-                                    engineRunning = magnetVm.streamBaseUrl() != null,
-                                    streamBaseUrl = magnetVm.streamBaseUrl(),
-                                    isRestarting = isRestartingEngine,
-                                    pageBackdrop = pageBackdrop,
-                                    contentPadding = scaffoldPadding,
-                                    onUpdate = settingsVm::updateEngineConfig,
-                                    onRestartEngine = settingsVm::restartEngine,
-                                    onReset = settingsVm::resetEngineConfig,
-                                    onNotify = { localToast = it },
-                                )
-
-                                AppRoute.GlassAppearance -> GlassAppearanceScreen(
-                                    isDark = isDark,
-                                    glassConfig = glassConfig,
-                                    backdrop = contentBackdrop,
-                                    pageBackdrop = pageBackdrop,
-                                    contentPadding = scaffoldPadding,
-                                    onUpdate = settingsVm::updateGlassConfig,
-                                    onReset = settingsVm::resetGlassConfig,
-                                )
-
-                                AppRoute.PlayerSettings -> PlayerSettingsScreen(
-                                    isDark = isDark,
-                                    config = settings.playerConfig,
-                                    pageBackdrop = pageBackdrop,
-                                    contentPadding = scaffoldPadding,
-                                    onUpdate = settingsVm::updatePlayerConfig,
-                                    onReset = settingsVm::resetPlayerConfig,
-                                )
-
-                                AppRoute.AboutEngine -> AboutEngineScreen(
-                                    isDark = isDark,
-                                    streamBaseUrl = magnetVm.streamBaseUrl(),
-                                    downloadDirectory = settings.downloadDirectory,
-                                    contentPadding = scaffoldPadding,
-                                    onNotify = { localToast = it },
-                                )
-
-                                is AppRoute.VideoPlayer -> {
-                                    val stream = magnetState.activeStream
-                                    val engineController = koinInject<EngineSessionController>()
-                                    if (stream != null) {
-                                        VideoPlayerScreen(
-                                            isDark = isDark,
-                                            stream = stream,
-                                            trackers = trackers,
-                                            isProbingTrackers = magnetState.isProbingTrackers,
-                                            isFullscreen = isPlayerFullscreen,
-                                            playerConfig = settings.playerConfig,
-                                            backdrop = contentBackdrop,
-                                            pageBackdrop = pageBackdrop,
-                                            contentPadding = scaffoldPadding,
-                                            onToggleFullscreen = { isPlayerFullscreen = !isPlayerFullscreen },
-                                            onUpdatePlayerConfig = settingsVm::updatePlayerConfig,
-                                            onRefreshStats = magnetVm::refreshActiveStream,
-                                            onProbeTrackers = magnetVm::probeTrackers,
-                                            onSaveProgress = magnetVm::savePlaybackProgress,
-                                            onReannounce = magnetVm::reannounce,
-                                            onSelectVideo = { video ->
-                                                val task = stream.task ?: return@VideoPlayerScreen
-                                                magnetVm.openStreamFromTask(task, video.index) {}
-                                            },
-                                            onAddTrackers = settingsVm::addTrackers,
-                                            onToggleTracker = settingsVm::toggleTracker,
-                                            onRemoveTracker = settingsVm::removeTracker,
-                                            onReportPlayerState = engineController::reportPlayerState,
-                                            onNotify = { localToast = it },
-                                        )
+                            backdrop = contentBackdrop,
+                            isDark = isDark,
+                            visible = isRoot && !isPlayerFullscreen,
+                            style = barStyle,
+                            material = railMaterial,
+                            stroke = barStroke,
+                            alpha = glassConfig.surfaceAlpha,
+                            height = glassConfig.navHeightDp.coerceIn(48f, 72f).dp,
+                            lensScale = glassConfig.navLensScale,
+                            lensIor = glassConfig.navLensIor,
+                            indicatorColor = GlassConfigPresets.resolveIndicatorColor(isDark),
+                            indicatorPressedColor = GlassConfigPresets.resolveIndicatorPressedColor(isDark),
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .onSizeChanged { size ->
+                                    if (showBottomBar) {
+                                        measuredBottomBarHeight = with(density) { size.height.toDp() }
                                     }
                                 }
-                            }
-                        }
+                                .padding(
+                                    start = glassConfig.navHorizontalMarginDp.coerceIn(8f, 36f).dp,
+                                    end = glassConfig.navHorizontalMarginDp.coerceIn(8f, 36f).dp,
+                                    top = 10.dp,
+                                    bottom = glassConfig.navBottomMarginDp.coerceIn(0f, 28f).dp,
+                                ),
+                        )
                     }
 
                     if (activeToast != null) {
@@ -546,6 +432,47 @@ fun MagPlayApp() {
                                 text = activeToast,
                                 style = MiuixTheme.textStyles.body2,
                                 color = MiuixTheme.colorScheme.onBackground,
+                            )
+                        }
+                    }
+                }
+
+                // 层 3（悬浮圆角玻璃侧栏）：严格位于 contentBackdrop 之外，零自采样、无接缝
+                if (showRail) {
+                    NavigationRail(
+                        state = railState,
+                        color = Color.Transparent,
+                        showDivider = false,
+                        expandContentDescription = railExpandDesc,
+                        collapseContentDescription = railCollapseDesc,
+                        modifier = Modifier
+                            .align(Alignment.CenterStart)
+                            .padding(start = 10.dp, top = 10.dp, bottom = 10.dp)
+                            .fillMaxHeight()
+                            .glassPanel(
+                                backdrop = contentBackdrop,
+                                shape = GlassShape(22.dp),
+                                style = barStyle,
+                                material = railMaterial,
+                                stroke = barStroke,
+                                alpha = glassConfig.surfaceAlpha,
+                            ),
+                    ) {
+                        navItems.forEachIndexed { idx, item ->
+                            NavigationRailItem(
+                                selected = selectedTab == idx,
+                                onClick = {
+                                    if (idx != selectedTab || !isRoot) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                                    }
+                                    selectedTab = idx
+                                    if (!isRoot) {
+                                        backStack.clear()
+                                        backStack.add(AppRoute.Root)
+                                    }
+                                },
+                                icon = item.icon,
+                                label = item.label.orEmpty(),
                             )
                         }
                     }

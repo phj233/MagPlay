@@ -5,11 +5,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.compositionLocalOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -34,14 +30,7 @@ import top.phj233.magplay.ui.i18n.ProvideAppLocale
 import top.phj233.magplay.ui.i18n.loadCoreStrings
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
-import top.yukonga.miuix.kmp.material.EdgeStroke
-import top.yukonga.miuix.kmp.material.GlassColorBlendMode
-import top.yukonga.miuix.kmp.material.GlassColorLayer
-import top.yukonga.miuix.kmp.material.GlassEdgeStrokes
-import top.yukonga.miuix.kmp.material.GlassMaterial
-import top.yukonga.miuix.kmp.material.GlassMaterials
-import top.yukonga.miuix.kmp.material.GlassStyle
-import top.yukonga.miuix.kmp.material.GlassStyles
+import top.yukonga.miuix.kmp.material.*
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.ThemeController
@@ -233,6 +222,55 @@ fun LiquidGlassTheme(
  * 确保悬浮顶栏、底栏与按钮真正采样并穿透折射下方内容。
  */
 @Composable
+fun LiquidAmbientBackground(
+    isDark: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier = modifier.fillMaxSize()) {
+        val topBase = if (isDark) Color(0xFF060A14) else Color(0xFFE6EEFC)
+        val bottomBase = if (isDark) Color(0xFF0E1426) else Color(0xFFF3EEFA)
+        drawRect(brush = Brush.verticalGradient(listOf(topBase, bottomBase)))
+
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(
+                    if (isDark) Color(0x881B5DE8) else Color(0x9970AEFF),
+                    Color.Transparent,
+                ),
+                center = Offset(size.width * 0.14f, size.height * 0.10f),
+                radius = size.maxDimension * 0.46f,
+            ),
+            radius = size.maxDimension * 0.46f,
+            center = Offset(size.width * 0.14f, size.height * 0.10f),
+        )
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(
+                    if (isDark) Color(0x6E16A08A) else Color(0x8862DACA),
+                    Color.Transparent,
+                ),
+                center = Offset(size.width * 0.88f, size.height * 0.56f),
+                radius = size.maxDimension * 0.44f,
+            ),
+            radius = size.maxDimension * 0.44f,
+            center = Offset(size.width * 0.88f, size.height * 0.56f),
+        )
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(
+                    if (isDark) Color(0x665E4AE3) else Color(0x7AB8A0FF),
+                    Color.Transparent,
+                ),
+                center = Offset(size.width * 0.25f, size.height * 0.88f),
+                radius = size.maxDimension * 0.42f,
+            ),
+            radius = size.maxDimension * 0.42f,
+            center = Offset(size.width * 0.25f, size.height * 0.88f),
+        )
+    }
+}
+
+@Composable
 fun LiquidBackdropScene(
     backdrop: LayerBackdrop,
     isDark: Boolean,
@@ -244,48 +282,7 @@ fun LiquidBackdropScene(
             .fillMaxSize()
             .layerBackdrop(backdrop),
     ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val topBase = if (isDark) Color(0xFF060A14) else Color(0xFFE6EEFC)
-            val bottomBase = if (isDark) Color(0xFF0E1426) else Color(0xFFF3EEFA)
-            drawRect(brush = Brush.verticalGradient(listOf(topBase, bottomBase)))
-
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        if (isDark) Color(0x881B5DE8) else Color(0x9970AEFF),
-                        Color.Transparent,
-                    ),
-                    center = Offset(size.width * 0.14f, size.height * 0.10f),
-                    radius = size.maxDimension * 0.46f,
-                ),
-                radius = size.maxDimension * 0.46f,
-                center = Offset(size.width * 0.14f, size.height * 0.10f),
-            )
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        if (isDark) Color(0x6E16A08A) else Color(0x8862DACA),
-                        Color.Transparent,
-                    ),
-                    center = Offset(size.width * 0.88f, size.height * 0.56f),
-                    radius = size.maxDimension * 0.44f,
-                ),
-                radius = size.maxDimension * 0.44f,
-                center = Offset(size.width * 0.88f, size.height * 0.56f),
-            )
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        if (isDark) Color(0x665E4AE3) else Color(0x7AB8A0FF),
-                        Color.Transparent,
-                    ),
-                    center = Offset(size.width * 0.25f, size.height * 0.88f),
-                    radius = size.maxDimension * 0.42f,
-                ),
-                radius = size.maxDimension * 0.42f,
-                center = Offset(size.width * 0.25f, size.height * 0.88f),
-            )
-        }
+        LiquidAmbientBackground(isDark = isDark)
         content()
     }
 }
