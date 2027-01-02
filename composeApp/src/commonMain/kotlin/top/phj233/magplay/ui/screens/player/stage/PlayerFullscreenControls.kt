@@ -1,17 +1,7 @@
 package top.phj233.magplay.ui.screens.player.stage
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -22,28 +12,6 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import kotlin.math.abs
-import top.phj233.magplay.ui.player.PlayerController
-import top.phj233.magplay.ui.player.PlayerUiSnapshot
-import top.phj233.magplay.ui.theme.MagPlayPalette
-import top.phj233.magplay.util.FormatUtils
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.Audio
-import top.yukonga.miuix.kmp.icon.symbol.ChevronBackward
-import top.yukonga.miuix.kmp.icon.symbol.Close1
-import top.yukonga.miuix.kmp.icon.symbol.EditSubtitle
-import top.yukonga.miuix.kmp.icon.symbol.FitToScreen
-import top.yukonga.miuix.kmp.icon.symbol.JumpPrevious
-import top.yukonga.miuix.kmp.icon.symbol.Lock
-import top.yukonga.miuix.kmp.icon.symbol.More
-import top.yukonga.miuix.kmp.icon.symbol.Pause
-import top.yukonga.miuix.kmp.icon.symbol.Play
-import top.yukonga.miuix.kmp.icon.symbol.Playlist
-import top.yukonga.miuix.kmp.icon.symbol.Unlock
-import top.yukonga.miuix.kmp.symbol.toImageVector
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 import org.jetbrains.compose.resources.stringResource
 import top.phj233.magplay.generated.resources.Res
 import top.phj233.magplay.generated.resources.player_audio_label
@@ -52,6 +20,7 @@ import top.phj233.magplay.generated.resources.player_episodes_label
 import top.phj233.magplay.generated.resources.player_exit_fullscreen
 import top.phj233.magplay.generated.resources.player_lock_screen
 import top.phj233.magplay.generated.resources.player_next_episode
+import top.phj233.magplay.generated.resources.player_open_external
 import top.phj233.magplay.generated.resources.player_pause
 import top.phj233.magplay.generated.resources.player_play
 import top.phj233.magplay.generated.resources.player_resize_content_desc
@@ -59,6 +28,17 @@ import top.phj233.magplay.generated.resources.player_settings_content_desc
 import top.phj233.magplay.generated.resources.player_subtitle_off
 import top.phj233.magplay.generated.resources.player_subtitle_on
 import top.phj233.magplay.generated.resources.player_unlock_screen
+import top.phj233.magplay.ui.player.PlayerController
+import top.phj233.magplay.ui.player.PlayerUiSnapshot
+import top.phj233.magplay.ui.theme.MagPlayPalette
+import top.phj233.magplay.util.FormatUtils
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.*
+import top.yukonga.miuix.kmp.symbol.toImageVector
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+import kotlin.math.abs
 
 /**
  * 参考 Bilibili / Animeko 主流排列的全屏暗色通透玻璃控制层：
@@ -87,6 +67,8 @@ internal fun PlayerFullscreenControls(
     onOpenAudioTracks: () -> Unit,
     onOpenSpeed: () -> Unit,
     onOpenEpisodes: () -> Unit,
+    externalPlayerName: String? = null,
+    onOpenExternal: (() -> Unit)? = null,
     onOpenMore: () -> Unit,
     onSeekPreview: (Float) -> Unit,
     onSeekCommit: (Float) -> Unit,
@@ -173,6 +155,22 @@ internal fun PlayerFullscreenControls(
                     )
                 }
 
+                if (externalPlayerName != null && onOpenExternal != null) {
+                    PlayerOverlayIconButton(
+                        size = 38.dp,
+                        onClick = {
+                            onInteract()
+                            onOpenExternal()
+                        },
+                    ) {
+                        Icon(
+                            imageVector = MiuixIcons.Symbol.OpenWithOtherApp.toImageVector(),
+                            contentDescription = stringResource(Res.string.player_open_external, externalPlayerName),
+                            tint = Color.White,
+                            modifier = Modifier.size(17.dp),
+                        )
+                    }
+                }
                 if (controller != null) {
                     PlayerOverlayIconButton(
                         size = 38.dp,

@@ -4,58 +4,20 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import kotlin.math.abs
-import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
-import top.phj233.magplay.model.PlayerConfig
-import top.phj233.magplay.ui.platform.PlayerSystemAdjuster
-import top.phj233.magplay.ui.player.PlayerController
-import top.phj233.magplay.ui.player.PlayerResizeMode
-import top.phj233.magplay.ui.player.PlayerUiSnapshot
-import top.phj233.magplay.ui.player.VideoPlayerSurface
-import top.phj233.magplay.ui.screens.player.stage.CenterGlassPill
-import top.phj233.magplay.ui.screens.player.stage.PlayerAdjustOverlay
-import top.phj233.magplay.ui.screens.player.stage.PlayerBufferingOverlay
-import top.phj233.magplay.ui.screens.player.stage.PlayerCompactControls
-import top.phj233.magplay.ui.screens.player.stage.PlayerErrorOverlay
-import top.phj233.magplay.ui.screens.player.stage.PlayerFullscreenControls
-import top.phj233.magplay.ui.screens.player.stage.PlayerSheetType
-import top.phj233.magplay.ui.screens.player.stage.SeekPreviewBubble
-import top.phj233.magplay.ui.state.ActiveStreamState
-import top.phj233.magplay.util.FormatUtils
-import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 import org.jetbrains.compose.resources.stringResource
 import top.phj233.magplay.generated.resources.Res
 import top.phj233.magplay.generated.resources.player_buffering
@@ -67,10 +29,20 @@ import top.phj233.magplay.generated.resources.player_resize_fill
 import top.phj233.magplay.generated.resources.player_resize_fit
 import top.phj233.magplay.generated.resources.player_resize_hint
 import top.phj233.magplay.generated.resources.player_resize_zoom
-import top.phj233.magplay.generated.resources.player_seek_backward_hint
-import top.phj233.magplay.generated.resources.player_seek_forward_hint
-
-private enum class DragGestureKind { NONE, SEEK, BRIGHTNESS, VOLUME }
+import top.phj233.magplay.model.PlayerConfig
+import top.phj233.magplay.ui.platform.PlayerSystemAdjuster
+import top.phj233.magplay.ui.player.PlayerController
+import top.phj233.magplay.ui.player.PlayerResizeMode
+import top.phj233.magplay.ui.player.PlayerUiSnapshot
+import top.phj233.magplay.ui.player.VideoPlayerSurface
+import top.phj233.magplay.ui.screens.player.stage.*
+import top.phj233.magplay.ui.state.ActiveStreamState
+import top.phj233.magplay.util.FormatUtils
+import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+import kotlin.math.abs
+import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * 顶部视频播放舞台：
@@ -84,6 +56,11 @@ internal fun PlayerVideoStage(
     isFullscreen: Boolean,
     isLocked: Boolean,
     playerConfig: PlayerConfig,
+    preferExternal: Boolean = false,
+    initialPositionMs: Long = stream.resumePositionMs,
+    externalPlayerName: String? = null,
+    onOpenExternal: (() -> Unit)? = null,
+    onSwitchToEmbedded: () -> Unit = {},
     systemAdjuster: PlayerSystemAdjuster,
     snapshot: PlayerUiSnapshot,
     controller: PlayerController?,
@@ -112,27 +89,9 @@ internal fun PlayerVideoStage(
     val resizeZoomLabel = stringResource(Res.string.player_resize_zoom)
     val resizeFillLabel = stringResource(Res.string.player_resize_fill)
     val resizeHintTpl = stringResource(Res.string.player_resize_hint, "%1\$s")
-    val seekForwardTpl = stringResource(Res.string.player_seek_forward_hint, "%1\$d")
-    val seekBackwardTpl = stringResource(Res.string.player_seek_backward_hint, "%1\$d")
-    val currentConfig by rememberUpdatedState(playerConfig)
-    val currentSnapshot by rememberUpdatedState(snapshot)
-    val currentController by rememberUpdatedState(controller)
-    val currentLocked by rememberUpdatedState(isLocked)
-    val currentOnDragSeekPreview by rememberUpdatedState(onDragSeekPreview)
-    val currentOnDragSeekEnd by rememberUpdatedState(onDragSeekEnd)
-    val currentOnToggleControls by rememberUpdatedState(onToggleControls)
-    val currentOnShowControls by rememberUpdatedState(onShowControls)
-    val currentOnSeekHint by rememberUpdatedState(onSeekHint)
-
-    var dragKind by remember { mutableStateOf(DragGestureKind.NONE) }
-    var dragStartPosMs by remember { mutableLongStateOf(0L) }
-    var dragStartValue by remember { mutableFloatStateOf(0f) }
-    var dragAccumX by remember { mutableFloatStateOf(0f) }
-    var dragAccumY by remember { mutableFloatStateOf(0f) }
-    var pendingSeekFraction by remember { mutableFloatStateOf(0f) }
+    var dragKind by remember { mutableStateOf(PlayerDragKind.NONE) }
     var adjustFraction by remember { mutableFloatStateOf(0f) }
     var isLongPressing by remember { mutableStateOf(false) }
-    var speedBeforeLongPress by remember { mutableFloatStateOf(1f) }
     var previewFrame by remember { mutableStateOf<ImageBitmap?>(null) }
     var previewFramePosMs by remember { mutableLongStateOf(-1L) }
 
@@ -181,8 +140,9 @@ internal fun PlayerVideoStage(
         }
     }
 
-    val overlayVisible = controlsVisible || (!snapshot.isPlaying && !isLocked && dragKind == DragGestureKind.NONE)
-    val shouldShowStageControls = stream.isReady && overlayVisible && dragKind == DragGestureKind.NONE
+    val hasController = controller != null
+    val overlayVisible = controlsVisible || (!snapshot.isPlaying && !isLocked && dragKind == PlayerDragKind.NONE)
+    val shouldShowStageControls = stream.isReady && hasController && overlayVisible && dragKind == PlayerDragKind.NONE
 
     val stageModifier = if (isFullscreen) {
         Modifier.fillMaxSize().background(Color.Black)
@@ -200,9 +160,11 @@ internal fun PlayerVideoStage(
             VideoPlayerSurface(
                 streamUrl = stream.streamUrl,
                 title = stream.fileName,
-                initialPositionMs = stream.resumePositionMs,
+                initialPositionMs = initialPositionMs,
                 playerConfig = playerConfig,
                 controlsVisible = shouldShowStageControls && !isLocked,
+                preferExternal = preferExternal,
+                onSwitchToEmbedded = onSwitchToEmbedded,
                 onSnapshot = onSnapshot,
                 onControllerReady = onControllerReady,
                 modifier = Modifier.fillMaxSize(),
@@ -222,127 +184,28 @@ internal fun PlayerVideoStage(
             }
         }
 
-        // 统一手势交互层
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .pointerInput(Unit) {
-                    detectTapGestures(
-                        onTap = { currentOnToggleControls() },
-                        onDoubleTap = { offset ->
-                            if (currentLocked) {
-                                currentOnToggleControls()
-                                return@detectTapGestures
-                            }
-                            val ctrl = currentController ?: return@detectTapGestures
-                            val stepSec = currentConfig.doubleTapSeekSec.coerceIn(5, 30)
-                            val isForward = offset.x > size.width / 2f
-                            ctrl.seekBy((if (isForward) stepSec else -stepSec) * 1_000L)
-                            haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
-                            currentOnSeekHint(
-                                (if (isForward) seekForwardTpl else seekBackwardTpl)
-                                    .replace("%1\$d", stepSec.toString()),
-                            )
-                            currentOnShowControls()
-                        },
-                        onLongPress = {
-                            if (currentLocked) return@detectTapGestures
-                            val ctrl = currentController ?: return@detectTapGestures
-                            if (!currentSnapshot.isPlaying) return@detectTapGestures
-                            speedBeforeLongPress = currentSnapshot.playbackSpeed
-                            isLongPressing = true
-                            ctrl.setSpeed(currentConfig.longPressSpeed.coerceIn(1.5f, 3.0f))
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        },
-                        onPress = {
-                            tryAwaitRelease()
-                            if (isLongPressing) {
-                                isLongPressing = false
-                                currentController?.setSpeed(speedBeforeLongPress)
-                            }
-                        },
-                    )
-                }
-                .pointerInput(systemAdjuster) {
-                    detectDragGestures(
-                        onDragStart = { startOffset ->
-                            if (currentLocked) return@detectDragGestures
-                            dragKind = DragGestureKind.NONE
-                            dragAccumX = 0f
-                            dragAccumY = 0f
-                            dragStartPosMs = currentSnapshot.positionMs
-                            pendingSeekFraction = if (currentSnapshot.durationMs > 0L) {
-                                (currentSnapshot.positionMs.toFloat() / currentSnapshot.durationMs.toFloat()).coerceIn(0f, 1f)
-                            } else {
-                                0f
-                            }
-                            dragStartValue = if (startOffset.x < size.width / 2f) {
-                                systemAdjuster.getBrightness()
-                            } else {
-                                systemAdjuster.getVolume()
-                            }
-                        },
-                        onDrag = { change, dragAmount ->
-                            if (currentLocked) return@detectDragGestures
-                            dragAccumX += dragAmount.x
-                            dragAccumY += dragAmount.y
-                            if (dragKind == DragGestureKind.NONE) {
-                                if (abs(dragAccumX) < 18f && abs(dragAccumY) < 18f) return@detectDragGestures
-                                dragKind = when {
-                                    abs(dragAccumX) >= abs(dragAccumY) &&
-                                        currentConfig.enableHorizontalSeekGesture &&
-                                        currentSnapshot.durationMs > 0L &&
-                                        currentController != null -> DragGestureKind.SEEK
-                                    abs(dragAccumY) > abs(dragAccumX) &&
-                                        currentConfig.enableVerticalGestures &&
-                                        systemAdjuster.isSupported -> {
-                                        if (change.position.x < size.width / 2f) DragGestureKind.BRIGHTNESS else DragGestureKind.VOLUME
-                                    }
-                                    else -> return@detectDragGestures
-                                }
-                            }
-                            change.consume()
-                            when (dragKind) {
-                                DragGestureKind.SEEK -> {
-                                    val spanMs = currentConfig.horizontalSeekSecondsPerScreen.coerceIn(30, 300) * 1_000f
-                                    val deltaMs = (dragAccumX / size.width.coerceAtLeast(1)) * spanMs
-                                    val targetMs = (dragStartPosMs + deltaMs.toLong()).coerceIn(0L, currentSnapshot.durationMs)
-                                    val fraction = (targetMs.toFloat() / currentSnapshot.durationMs.toFloat()).coerceIn(0f, 1f)
-                                    pendingSeekFraction = fraction
-                                    currentOnDragSeekPreview(fraction)
-                                }
-                                DragGestureKind.BRIGHTNESS -> {
-                                    val next = (dragStartValue - dragAccumY / (size.height.coerceAtLeast(1) * 0.78f)).coerceIn(0.02f, 1f)
-                                    adjustFraction = next
-                                    systemAdjuster.setBrightness(next)
-                                }
-                                DragGestureKind.VOLUME -> {
-                                    val next = (dragStartValue - dragAccumY / (size.height.coerceAtLeast(1) * 0.78f)).coerceIn(0f, 1f)
-                                    adjustFraction = next
-                                    systemAdjuster.setVolume(next)
-                                }
-                                DragGestureKind.NONE -> Unit
-                            }
-                        },
-                        onDragEnd = {
-                            if (dragKind == DragGestureKind.SEEK && currentSnapshot.durationMs > 0L) {
-                                val targetMs = (pendingSeekFraction.coerceIn(0f, 1f) * currentSnapshot.durationMs).toLong()
-                                currentController?.seekTo(targetMs)
-                                currentOnDragSeekEnd()
-                                haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
-                            }
-                            dragKind = DragGestureKind.NONE
-                        },
-                        onDragCancel = {
-                            if (dragKind == DragGestureKind.SEEK) currentOnDragSeekEnd()
-                            dragKind = DragGestureKind.NONE
-                        },
-                    )
-                },
-        )
+        // 统一手势交互层：仅在挂载了内置播放器控制器时拦截点击与拖拽，
+        // 避免 Desktop 外置播放器卡片上的按钮被覆盖层截断而无法点击
+        if (hasController) {
+            PlayerStageGestureOverlay(
+                isLocked = isLocked,
+                playerConfig = playerConfig,
+                systemAdjuster = systemAdjuster,
+                snapshot = snapshot,
+                controller = controller,
+                onDragKindChange = { dragKind = it },
+                onAdjustFractionChange = { adjustFraction = it },
+                onLongPressingChange = { isLongPressing = it },
+                onToggleControls = onToggleControls,
+                onShowControls = onShowControls,
+                onSeekHint = onSeekHint,
+                onDragSeekPreview = onDragSeekPreview,
+                onDragSeekEnd = onDragSeekEnd,
+            )
+        }
 
         // 中央缓冲提示：尚无完整校验分片时展示已拉取字节数，避免大分片等待首尾索引期间长期显示 0%
-        if (stream.isReady && snapshot.isBuffering && snapshot.errorMessage.isNullOrBlank() && dragKind == DragGestureKind.NONE && seekHint == null) {
+        if (stream.isReady && snapshot.isBuffering && snapshot.errorMessage.isNullOrBlank() && dragKind == PlayerDragKind.NONE && seekHint == null) {
             val task = stream.task
             val bufferingLabel = if (task != null && task.checkedPieces == 0 && task.fetchedBytes > 0L) {
                 val fetched = FormatUtils.formatBytes(task.fetchedBytes)
@@ -374,12 +237,12 @@ internal fun PlayerVideoStage(
         }
 
         AnimatedVisibility(
-            visible = dragKind == DragGestureKind.SEEK && snapshot.durationMs > 0L,
+            visible = dragKind == PlayerDragKind.SEEK && snapshot.durationMs > 0L,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier.align(Alignment.Center),
         ) {
-            val deltaSec = (displayPosMs - dragStartPosMs) / 1_000L
+            val deltaSec = (displayPosMs - snapshot.positionMs) / 1_000L
             SeekPreviewBubble(
                 targetMs = displayPosMs,
                 frame = visiblePreviewFrame,
@@ -390,19 +253,19 @@ internal fun PlayerVideoStage(
         }
 
         AnimatedVisibility(
-            visible = dragKind == DragGestureKind.BRIGHTNESS || dragKind == DragGestureKind.VOLUME,
+            visible = dragKind == PlayerDragKind.BRIGHTNESS || dragKind == PlayerDragKind.VOLUME,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier.align(Alignment.Center),
         ) {
             PlayerAdjustOverlay(
-                isBrightness = dragKind == DragGestureKind.BRIGHTNESS,
+                isBrightness = dragKind == PlayerDragKind.BRIGHTNESS,
                 fraction = adjustFraction,
             )
         }
 
         AnimatedVisibility(
-            visible = seekHint != null && dragKind == DragGestureKind.NONE,
+            visible = seekHint != null && dragKind == PlayerDragKind.NONE,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier.align(Alignment.Center),
@@ -411,7 +274,7 @@ internal fun PlayerVideoStage(
         }
 
         val errorMessage = snapshot.errorMessage
-        if (stream.isReady && !errorMessage.isNullOrBlank() && seekHint == null && dragKind == DragGestureKind.NONE) {
+        if (stream.isReady && !errorMessage.isNullOrBlank() && seekHint == null && dragKind == PlayerDragKind.NONE) {
             PlayerErrorOverlay(
                 message = errorMessage,
                 showRetry = controller != null,
@@ -468,6 +331,8 @@ internal fun PlayerVideoStage(
                     onOpenAudioTracks = { onOpenSheet(PlayerSheetType.AUDIO) },
                     onOpenSpeed = { onOpenSheet(PlayerSheetType.SPEED) },
                     onOpenEpisodes = { onOpenSheet(PlayerSheetType.EPISODES) },
+                    externalPlayerName = externalPlayerName,
+                    onOpenExternal = onOpenExternal,
                     onOpenMore = { onOpenSheet(PlayerSheetType.SETTINGS) },
                     onSeekPreview = onDragSeekPreview,
                     onSeekCommit = commitSeek,
@@ -489,6 +354,8 @@ internal fun PlayerVideoStage(
                     onSeekPreview = onDragSeekPreview,
                     onSeekCommit = commitSeek,
                     onSeekCancel = onDragSeekEnd,
+                    externalPlayerName = externalPlayerName,
+                    onOpenExternal = onOpenExternal,
                     onOpenMore = { onOpenSheet(PlayerSheetType.SETTINGS) },
                     onToggleFullscreen = onToggleFullscreen,
                     onInteract = onInteract,

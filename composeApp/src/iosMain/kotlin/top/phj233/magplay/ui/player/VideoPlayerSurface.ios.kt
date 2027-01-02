@@ -2,55 +2,14 @@
 
 package top.phj233.magplay.ui.player
 
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.UIKitView
-import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.cinterop.useContents
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import org.jetbrains.compose.resources.stringResource
-import platform.AVFoundation.AVLayerVideoGravityResize
-import platform.AVFoundation.AVLayerVideoGravityResizeAspect
-import platform.AVFoundation.AVLayerVideoGravityResizeAspectFill
-import platform.AVFoundation.AVMediaCharacteristicAudible
-import platform.AVFoundation.AVMediaCharacteristicLegible
-import platform.AVFoundation.AVMediaSelectionGroup
-import platform.AVFoundation.AVMediaSelectionOption
-import platform.AVFoundation.AVPlayer
-import platform.AVFoundation.AVPlayerItem
-import platform.AVFoundation.AVPlayerItemStatusFailed
-import platform.AVFoundation.AVPlayerItemStatusReadyToPlay
-import platform.AVFoundation.AVPlayerStatusFailed
-import platform.AVFoundation.AVPlayerTimeControlStatusPlaying
-import platform.AVFoundation.AVPlayerTimeControlStatusWaitingToPlayAtSpecifiedRate
-import platform.AVFoundation.CMTimeRangeValue
-import platform.AVFoundation.asset
-import platform.AVFoundation.currentItem
-import platform.AVFoundation.currentTime
-import platform.AVFoundation.duration
-import platform.AVFoundation.error
-import platform.AVFoundation.loadedTimeRanges
-import platform.AVFoundation.mediaSelectionGroupForMediaCharacteristic
-import platform.AVFoundation.pause
-import platform.AVFoundation.play
-import platform.AVFoundation.presentationSize
-import platform.AVFoundation.rate
-import platform.AVFoundation.replaceCurrentItemWithPlayerItem
-import platform.AVFoundation.seekToTime
-import platform.AVFoundation.selectMediaOption
-import platform.AVFoundation.selectedMediaOptionInMediaSelectionGroup
-import platform.AVFoundation.status
-import platform.AVFoundation.timeControlStatus
+import platform.AVFoundation.*
 import platform.AVKit.AVPlayerViewController
 import platform.CoreMedia.CMTimeGetSeconds
 import platform.CoreMedia.CMTimeMake
@@ -62,6 +21,7 @@ import top.phj233.magplay.generated.resources.player_error_playback_failed
 import top.phj233.magplay.generated.resources.player_error_retrying
 import top.phj233.magplay.generated.resources.player_subtitle_track_prefix
 import top.phj233.magplay.model.PlayerConfig
+import kotlin.time.Duration.Companion.milliseconds
 
 private const val MAX_RETRY_ATTEMPTS = 12
 
@@ -72,6 +32,8 @@ actual fun VideoPlayerSurface(
     initialPositionMs: Long,
     playerConfig: PlayerConfig,
     controlsVisible: Boolean,
+    preferExternal: Boolean,
+    onSwitchToEmbedded: () -> Unit,
     onSnapshot: (PlayerUiSnapshot) -> Unit,
     onControllerReady: (PlayerController?) -> Unit,
     modifier: Modifier,

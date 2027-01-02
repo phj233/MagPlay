@@ -1,55 +1,19 @@
 package top.phj233.magplay.ui.screens.player
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
-import kotlin.math.abs
-import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
-import top.phj233.magplay.model.PlayerConfig
-import top.phj233.magplay.model.TorrentFileInfo
-import top.phj233.magplay.model.TrackerEntry
-import top.phj233.magplay.ui.components.AddTrackersSheet
-import top.phj233.magplay.ui.components.MagPlayGlassSegmentedTabRow
-import top.phj233.magplay.ui.platform.PlayerFullscreenEffect
-import top.phj233.magplay.ui.platform.rememberClipboardWriter
-import top.phj233.magplay.ui.platform.rememberPlayerSystemAdjuster
-import top.phj233.magplay.ui.player.PlayerController
-import top.phj233.magplay.ui.player.PlayerUiSnapshot
-import top.phj233.magplay.ui.screens.player.stage.PlayerControlSheetHost
-import top.phj233.magplay.ui.screens.player.stage.PlayerSheetType
-import top.phj233.magplay.ui.state.ActiveStreamState
-import top.phj233.magplay.util.FormatUtils
-import top.yukonga.miuix.kmp.blur.Backdrop
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.Add
-import top.yukonga.miuix.kmp.symbol.toImageVector
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import org.jetbrains.compose.resources.stringResource
+import top.phj233.magplay.engine.PlayerStatePayload
 import top.phj233.magplay.generated.resources.Res
 import top.phj233.magplay.generated.resources.player_audio_switched_toast
 import top.phj233.magplay.generated.resources.player_locked_hint
@@ -63,6 +27,28 @@ import top.phj233.magplay.generated.resources.player_tab_info
 import top.phj233.magplay.generated.resources.player_tab_peers
 import top.phj233.magplay.generated.resources.player_tab_trackers
 import top.phj233.magplay.generated.resources.player_unlocked_hint
+import top.phj233.magplay.model.PlayerConfig
+import top.phj233.magplay.model.TorrentFileInfo
+import top.phj233.magplay.model.TrackerEntry
+import top.phj233.magplay.ui.components.AddTrackersSheet
+import top.phj233.magplay.ui.components.MagPlayGlassSegmentedTabRow
+import top.phj233.magplay.ui.platform.PlayerFullscreenEffect
+import top.phj233.magplay.ui.platform.rememberClipboardWriter
+import top.phj233.magplay.ui.platform.rememberExternalPlayerAction
+import top.phj233.magplay.ui.platform.rememberPlayerSystemAdjuster
+import top.phj233.magplay.ui.player.PlayerController
+import top.phj233.magplay.ui.player.PlayerUiSnapshot
+import top.phj233.magplay.ui.screens.player.stage.PlayerControlSheetHost
+import top.phj233.magplay.ui.screens.player.stage.PlayerSheetType
+import top.phj233.magplay.ui.state.ActiveStreamState
+import top.phj233.magplay.util.FormatUtils
+import top.yukonga.miuix.kmp.blur.Backdrop
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Add
+import top.yukonga.miuix.kmp.symbol.toImageVector
+import kotlin.math.abs
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * 现代 Liquid Glass 边下边播页面：跟随全局外观，顶部为无常驻 UI 的可交互舞台（小窗紧凑 / 全屏 Bilibili+Animeko 布局），
@@ -95,6 +81,7 @@ fun VideoPlayerScreen(
     val haptic = LocalHapticFeedback.current
     val writeClipboard = rememberClipboardWriter()
     val systemAdjuster = rememberPlayerSystemAdjuster()
+    val externalPlayer = rememberExternalPlayerAction()
 
     var selectedTab by remember { mutableIntStateOf(0) }
     var showAddTrackerSheet by remember { mutableStateOf(false) }
@@ -109,6 +96,8 @@ fun VideoPlayerScreen(
     var isDraggingSeek by remember { mutableStateOf(false) }
     var dragSeekFraction by remember { mutableFloatStateOf(0f) }
     var lastSavedPosMs by remember(stream.infoHash, stream.fileIndex) { mutableLongStateOf(0L) }
+    var externalHandedOff by remember(stream.infoHash, stream.fileIndex) { mutableStateOf(false) }
+    var handoffResumePosMs by remember(stream.infoHash, stream.fileIndex) { mutableLongStateOf(0L) }
     val latestSnapshot by rememberUpdatedState(snapshot)
     val currentOnSaveProgress by rememberUpdatedState(onSaveProgress)
     val resumedFromTpl = stringResource(Res.string.player_resumed_from, "%1\$s")
@@ -193,20 +182,22 @@ fun VideoPlayerScreen(
     LaunchedEffect(stream.infoHash, stream.fileIndex) {
         while (isActive) {
             val snap = latestSnapshot
-            val payload = buildJsonObject {
-                put("info_hash", stream.infoHash)
-                put("file_index", stream.fileIndex)
-                put("title", stream.title)
-                put("is_playing", snap.isPlaying)
-                put("is_buffering", snap.isBuffering)
-                put("position_ms", snap.positionMs)
-                put("duration_ms", snap.durationMs)
-                put("buffered_position_ms", snap.bufferedPositionMs)
-                put("playback_speed", snap.playbackSpeed)
-                put("video_width", snap.videoWidth)
-                put("video_height", snap.videoHeight)
-                put("error_message", snap.errorMessage)
-            }.toString()
+            val payload = Json.encodeToString(
+                PlayerStatePayload(
+                    infoHash = stream.infoHash,
+                    fileIndex = stream.fileIndex,
+                    title = stream.title,
+                    isPlaying = snap.isPlaying,
+                    isBuffering = snap.isBuffering,
+                    positionMs = snap.positionMs,
+                    durationMs = snap.durationMs,
+                    bufferedPositionMs = snap.bufferedPositionMs,
+                    playbackSpeed = snap.playbackSpeed,
+                    videoWidth = snap.videoWidth,
+                    videoHeight = snap.videoHeight,
+                    errorMessage = snap.errorMessage,
+                ),
+            )
             onReportPlayerState(payload)
             delay(1.seconds)
         }
@@ -258,11 +249,39 @@ fun VideoPlayerScreen(
                 },
             ),
     ) {
+        val handleOpenExternal: (() -> Unit)? = externalPlayer?.let { launcher ->
+            {
+                val posMs = latestSnapshot.positionMs.coerceAtLeast(handoffResumePosMs)
+                if (posMs >= 5_000L) {
+                    currentOnSaveProgress(stream.infoHash, stream.fileIndex, posMs, latestSnapshot.durationMs)
+                }
+                val err = launcher.open(
+                    url = stream.streamUrl,
+                    title = stream.fileName,
+                    startPositionMs = posMs,
+                )
+                if (err == null) {
+                    // 外置播放器成功拉起后立刻卸载内嵌 MPV，释放 GPU 纹理、渲染线程与流连接；全屏下同步退回小窗
+                    handoffResumePosMs = posMs
+                    externalHandedOff = true
+                    controller = null
+                    snapshot = PlayerUiSnapshot(isPlaying = false, isBuffering = false)
+                    if (isFullscreen) onToggleFullscreen()
+                } else {
+                    onNotify(err)
+                }
+            }
+        }
         PlayerVideoStage(
             stream = stream,
             isFullscreen = isFullscreen,
             isLocked = isLocked,
             playerConfig = playerConfig,
+            preferExternal = externalHandedOff,
+            initialPositionMs = if (handoffResumePosMs > 0L) handoffResumePosMs else stream.resumePositionMs,
+            externalPlayerName = externalPlayer?.playerName,
+            onOpenExternal = handleOpenExternal,
+            onSwitchToEmbedded = { externalHandedOff = false },
             systemAdjuster = systemAdjuster,
             snapshot = snapshot,
             controller = controller,

@@ -1,14 +1,7 @@
 package top.phj233.magplay.ui.screens.player.stage
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -20,6 +13,13 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import org.jetbrains.compose.resources.stringResource
+import top.phj233.magplay.generated.resources.Res
+import top.phj233.magplay.generated.resources.player_fullscreen
+import top.phj233.magplay.generated.resources.player_open_external
+import top.phj233.magplay.generated.resources.player_pause
+import top.phj233.magplay.generated.resources.player_play
+import top.phj233.magplay.generated.resources.player_settings_content_desc
 import top.phj233.magplay.ui.player.PlayerController
 import top.phj233.magplay.ui.player.PlayerUiSnapshot
 import top.phj233.magplay.ui.theme.MagPlayPalette
@@ -29,16 +29,11 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.FullScreen
 import top.yukonga.miuix.kmp.icon.symbol.More
+import top.yukonga.miuix.kmp.icon.symbol.OpenWithOtherApp
 import top.yukonga.miuix.kmp.icon.symbol.Pause
 import top.yukonga.miuix.kmp.icon.symbol.Play
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import org.jetbrains.compose.resources.stringResource
-import top.phj233.magplay.generated.resources.Res
-import top.phj233.magplay.generated.resources.player_fullscreen
-import top.phj233.magplay.generated.resources.player_pause
-import top.phj233.magplay.generated.resources.player_play
-import top.phj233.magplay.generated.resources.player_settings_content_desc
 
 /**
  * 紧凑型小窗播放控制层：
@@ -61,6 +56,8 @@ internal fun PlayerCompactControls(
     onSeekPreview: (Float) -> Unit,
     onSeekCommit: (Float) -> Unit,
     onSeekCancel: () -> Unit,
+    externalPlayerName: String? = null,
+    onOpenExternal: (() -> Unit)? = null,
     onOpenMore: () -> Unit,
     onToggleFullscreen: () -> Unit,
     onInteract: () -> Unit,
@@ -116,6 +113,22 @@ internal fun PlayerCompactControls(
                     color = Color.White.copy(alpha = 0.92f),
                     maxLines = 1,
                 )
+            }
+            if (externalPlayerName != null && onOpenExternal != null) {
+                PlayerOverlayIconButton(
+                    size = 28.dp,
+                    onClick = {
+                        onInteract()
+                        onOpenExternal()
+                    },
+                ) {
+                    Icon(
+                        imageVector = MiuixIcons.Symbol.OpenWithOtherApp.toImageVector(),
+                        contentDescription = stringResource(Res.string.player_open_external, externalPlayerName),
+                        tint = Color.White,
+                        modifier = Modifier.size(14.dp),
+                    )
+                }
             }
             if (controller != null) {
                 PlayerOverlayIconButton(

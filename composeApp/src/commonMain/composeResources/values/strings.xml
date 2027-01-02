@@ -8,20 +8,16 @@
     <string name="common_edit">Edit</string>
     <string name="common_close">Close</string>
     <string name="common_back">Back</string>
-    <string name="common_retry">Retry</string>
-    <string name="common_refresh">Refresh</string>
     <string name="common_unknown_client">Unknown Client</string>
     <string name="common_selected">Selected</string>
     <string name="common_default">Default</string>
     <string name="common_unlimited">Unlimited</string>
-    <string name="common_none">None</string>
-    <string name="common_all">All</string>
-    <string name="common_more">More</string>
-    <string name="common_ok">OK</string>
     <string name="nav_parse">Parse</string>
     <string name="nav_history">History</string>
     <string name="nav_downloads">Downloads</string>
     <string name="nav_settings">Settings</string>
+    <string name="nav_rail_expand">Expand navigation rail</string>
+    <string name="nav_rail_collapse">Collapse navigation rail</string>
     <string name="title_home">MagPlay</string>
     <string name="title_history">History</string>
     <string name="title_downloads">Downloads</string>
@@ -538,6 +534,13 @@
     <string name="desktop_player_last_position">Last played at %1$s</string>
     <string name="desktop_player_open_with">Play with %1$s</string>
     <string name="desktop_player_launch_error">Unable to open player: %1$s</string>
+    <string name="desktop_player_system_name">System Player</string>
+    <string name="desktop_player_switch_embedded">Play Embedded</string>
+    <string name="desktop_player_embedded_fallback">Embedded MPV unavailable: %1$s</string>
+    <string name="player_open_external">Open in %1$s</string>
+    <string name="player_settings_desktop_section">Desktop Playback</string>
+    <string name="player_settings_desktop_external_title">Use External Player by Default</string>
+    <string name="player_settings_desktop_external_summary">Detected: %1$s (off = embedded MPV)</string>
     <string name="settings_glass_summary">%1$s, Blur %2$ddp</string>
     <string name="settings_player_summary">Auto-hide %1$ds, gestures &amp; subtitles</string>
     <string name="engine_peer_count_value">%1$d</string>

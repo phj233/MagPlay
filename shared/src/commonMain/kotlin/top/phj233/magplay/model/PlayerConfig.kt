@@ -27,6 +27,8 @@ data class PlayerConfig(
     val subtitleScalePercent: Int = 100,
     /** 是否为字幕添加半透明暗色底衬以提升亮画面对比度 */
     val subtitleShowBackground: Boolean = true,
+    /** 桌面端是否默认使用外部播放器打开流媒体（false = 内嵌 libmpv，true = 外置播放器） */
+    val desktopPreferExternalPlayer: Boolean = false,
 ) {
     companion object {
         val longPressSpeedOptions = listOf(1.5f, 2.0f, 2.5f, 3.0f)

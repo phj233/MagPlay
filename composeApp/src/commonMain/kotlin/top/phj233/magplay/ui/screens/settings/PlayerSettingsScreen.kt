@@ -1,36 +1,20 @@
 package top.phj233.magplay.ui.screens.settings
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
-import kotlin.math.abs
-import top.phj233.magplay.model.PlayerConfig
-import top.phj233.magplay.ui.components.GlassGroup
-import top.phj233.magplay.ui.components.GlassInsetDivider
-import top.phj233.magplay.ui.components.GlassIntSliderRow
-import top.phj233.magplay.ui.components.GlassSectionHeader
-import top.phj233.magplay.ui.components.SecondaryGlassButton
-import top.phj233.magplay.ui.theme.MagPlayPalette
-import top.yukonga.miuix.kmp.blur.Backdrop
-import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.Reset
-import top.yukonga.miuix.kmp.preference.SwitchPreference
-import top.yukonga.miuix.kmp.symbol.toImageVector
-import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import org.jetbrains.compose.resources.stringResource
 import top.phj233.magplay.generated.resources.Res
 import top.phj233.magplay.generated.resources.player_seconds
 import top.phj233.magplay.generated.resources.player_settings_auto_hide_summary
 import top.phj233.magplay.generated.resources.player_settings_auto_hide_title
+import top.phj233.magplay.generated.resources.player_settings_desktop_external_summary
+import top.phj233.magplay.generated.resources.player_settings_desktop_external_title
+import top.phj233.magplay.generated.resources.player_settings_desktop_section
 import top.phj233.magplay.generated.resources.player_settings_double_tap_title
 import top.phj233.magplay.generated.resources.player_settings_gestures_section
 import top.phj233.magplay.generated.resources.player_settings_h_seek_summary
@@ -50,6 +34,18 @@ import top.phj233.magplay.generated.resources.player_settings_subtitle_section
 import top.phj233.magplay.generated.resources.player_settings_ui_section
 import top.phj233.magplay.generated.resources.player_settings_v_gesture_summary
 import top.phj233.magplay.generated.resources.player_settings_v_gesture_title
+import top.phj233.magplay.model.PlayerConfig
+import top.phj233.magplay.ui.components.*
+import top.phj233.magplay.ui.platform.rememberExternalPlayerAction
+import top.phj233.magplay.ui.theme.MagPlayPalette
+import top.yukonga.miuix.kmp.blur.Backdrop
+import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Reset
+import top.yukonga.miuix.kmp.preference.SwitchPreference
+import top.yukonga.miuix.kmp.symbol.toImageVector
+import top.yukonga.miuix.kmp.utils.scrollEndHaptic
+import kotlin.math.abs
 
 /**
  * 二级页面：播放器控制栏自动隐藏、手势灵敏度、进度条缩略图与字幕中文显示参数设置。
@@ -65,6 +61,7 @@ fun PlayerSettingsScreen(
 ) {
     val haptic = LocalHapticFeedback.current
     val accent = MagPlayPalette.accent(isDark)
+    val externalPlayer = rememberExternalPlayerAction()
     val longPressIndex = PlayerConfig.longPressSpeedOptions
         .indexOfFirst { abs(it - config.longPressSpeed) < 0.05f }
         .takeIf { it >= 0 } ?: 1
@@ -103,6 +100,27 @@ fun PlayerSettingsScreen(
                             onUpdate { it.copy(enableSeekPreviewThumbnail = enabled) }
                         },
                     )
+                }
+            }
+        }
+
+        if (externalPlayer != null) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    GlassSectionHeader(title = stringResource(Res.string.player_settings_desktop_section))
+                    GlassGroup(isDark = isDark) {
+                        SwitchPreference(
+                            title = stringResource(Res.string.player_settings_desktop_external_title),
+                            summary = stringResource(
+                                Res.string.player_settings_desktop_external_summary,
+                                externalPlayer.playerName,
+                            ),
+                            checked = config.desktopPreferExternalPlayer,
+                            onCheckedChange = { enabled ->
+                                onUpdate { it.copy(desktopPreferExternalPlayer = enabled) }
+                            },
+                        )
+                    }
                 }
             }
         }

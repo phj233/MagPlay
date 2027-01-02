@@ -93,6 +93,8 @@ expect fun VideoPlayerSurface(
     initialPositionMs: Long = 0L,
     playerConfig: PlayerConfig = PlayerConfig(),
     controlsVisible: Boolean = false,
+    preferExternal: Boolean = false,
+    onSwitchToEmbedded: () -> Unit = {},
     onSnapshot: (PlayerUiSnapshot) -> Unit = {},
     onControllerReady: (PlayerController?) -> Unit = {},
     modifier: Modifier = Modifier,
