@@ -40,6 +40,39 @@ void write_json(httplib::Response& res, int status, const nlohmann::json& j) {
     res.set_content(j.dump(), "application/json; charset=utf-8");
 }
 
+void write_not_found(httplib::Response& res) {
+    write_json(res, 404, {{"error", "torrent not found"}});
+}
+
+void write_ok_or_404(httplib::Response& res, bool ok) {
+    if (!ok) {
+        write_not_found(res);
+        return;
+    }
+    write_json(res, 200, {{"ok", true}});
+}
+
+void write_found_or_404(httplib::Response& res, bool found, const nlohmann::json& payload) {
+    if (!found) {
+        write_not_found(res);
+        return;
+    }
+    write_json(res, 200, payload);
+}
+
+std::vector<std::string> split_csv(const std::string& spec) {
+    std::vector<std::string> out;
+    std::size_t pos = 0;
+    while (pos < spec.size()) {
+        const auto comma = spec.find(',', pos);
+        const auto len = comma == std::string::npos ? std::string::npos : comma - pos;
+        if (len != 0) out.push_back(spec.substr(pos, len));
+        if (comma == std::string::npos) break;
+        pos = comma + 1;
+    }
+    return out;
+}
+
 } // namespace
 
 LocalHttpServer::LocalHttpServer(TorrentEngine& engine) : engine_(engine) {}
@@ -102,29 +135,13 @@ void LocalHttpServer::register_routes() {
         }
         if (req.has_param("only_files")) {
             nlohmann::json arr = nlohmann::json::array();
-            const std::string spec = req.get_param_value("only_files");
-            std::size_t pos = 0;
-            while (pos < spec.size()) {
-                const auto comma = spec.find(',', pos);
-                const auto token = spec.substr(pos, comma == std::string::npos ? std::string::npos : comma - pos);
-                if (!token.empty()) arr.push_back(std::stoi(token));
-                if (comma == std::string::npos) break;
-                pos = comma + 1;
+            for (const auto& token : split_csv(req.get_param_value("only_files"))) {
+                arr.push_back(std::stoi(token));
             }
             body["only_files"] = std::move(arr);
         }
         if (req.has_param("initial_peers")) {
-            nlohmann::json arr = nlohmann::json::array();
-            const std::string spec = req.get_param_value("initial_peers");
-            std::size_t pos = 0;
-            while (pos < spec.size()) {
-                const auto comma = spec.find(',', pos);
-                const auto token = spec.substr(pos, comma == std::string::npos ? std::string::npos : comma - pos);
-                if (!token.empty()) arr.push_back(token);
-                if (comma == std::string::npos) break;
-                pos = comma + 1;
-            }
-            body["initial_peers"] = std::move(arr);
+            body["initial_peers"] = split_csv(req.get_param_value("initial_peers"));
         }
         if (req.has_param("overwrite")) {
             body["overwrite"] = req.get_param_value("overwrite") == "true";
@@ -144,43 +161,23 @@ void LocalHttpServer::register_routes() {
     server_->Get(R"(/torrents/([^/]+))", [this](const httplib::Request& req, httplib::Response& res) {
         bool found = false;
         const auto details = engine_.get_torrent_details(req.matches[1].str(), &found);
-        if (!found) {
-            write_json(res, 404, {{"error", "torrent not found"}});
-            return;
-        }
-        write_json(res, 200, details);
+        write_found_or_404(res, found, details);
     });
 
     server_->Post(R"(/torrents/([^/]+)/pause)", [this](const httplib::Request& req, httplib::Response& res) {
-        if (!engine_.pause_torrent(req.matches[1].str())) {
-            write_json(res, 404, {{"error", "torrent not found"}});
-            return;
-        }
-        write_json(res, 200, {{"ok", true}});
+        write_ok_or_404(res, engine_.pause_torrent(req.matches[1].str()));
     });
 
     server_->Post(R"(/torrents/([^/]+)/start)", [this](const httplib::Request& req, httplib::Response& res) {
-        if (!engine_.resume_torrent(req.matches[1].str())) {
-            write_json(res, 404, {{"error", "torrent not found"}});
-            return;
-        }
-        write_json(res, 200, {{"ok", true}});
+        write_ok_or_404(res, engine_.resume_torrent(req.matches[1].str()));
     });
 
     server_->Post(R"(/torrents/([^/]+)/delete)", [this](const httplib::Request& req, httplib::Response& res) {
-        if (!engine_.delete_torrent(req.matches[1].str(), true)) {
-            write_json(res, 404, {{"error", "torrent not found"}});
-            return;
-        }
-        write_json(res, 200, {{"ok", true}});
+        write_ok_or_404(res, engine_.delete_torrent(req.matches[1].str(), true));
     });
 
     server_->Post(R"(/torrents/([^/]+)/forget)", [this](const httplib::Request& req, httplib::Response& res) {
-        if (!engine_.delete_torrent(req.matches[1].str(), false)) {
-            write_json(res, 404, {{"error", "torrent not found"}});
-            return;
-        }
-        write_json(res, 200, {{"ok", true}});
+        write_ok_or_404(res, engine_.delete_torrent(req.matches[1].str(), false));
     });
 
     server_->Post(R"(/torrents/([^/]+)/update_only_files)", [this](const httplib::Request& req, httplib::Response& res) {
@@ -191,31 +188,19 @@ void LocalHttpServer::register_routes() {
                 if (x.is_number_integer()) only.push_back(x.get<int>());
             }
         }
-        if (!engine_.update_only_files(req.matches[1].str(), only)) {
-            write_json(res, 404, {{"error", "torrent not found"}});
-            return;
-        }
-        write_json(res, 200, {{"ok", true}});
+        write_ok_or_404(res, engine_.update_only_files(req.matches[1].str(), only));
     });
 
     server_->Get(R"(/torrents/([^/]+)/stats/v1)", [this](const httplib::Request& req, httplib::Response& res) {
         bool found = false;
         const auto stats = engine_.get_stats_v1(req.matches[1].str(), &found);
-        if (!found) {
-            write_json(res, 404, {{"error", "torrent not found"}});
-            return;
-        }
-        write_json(res, 200, stats);
+        write_found_or_404(res, found, stats);
     });
 
     server_->Get(R"(/torrents/([^/]+)/peer_stats)", [this](const httplib::Request& req, httplib::Response& res) {
         bool found = false;
         const auto peers = engine_.get_peer_stats(req.matches[1].str(), &found);
-        if (!found) {
-            write_json(res, 404, {{"error", "torrent not found"}});
-            return;
-        }
-        write_json(res, 200, peers);
+        write_found_or_404(res, found, peers);
     });
 
     server_->Get(R"(/torrents/([^/]+)/haves)", [this](const httplib::Request& req, httplib::Response& res) {
@@ -278,13 +263,17 @@ void LocalHttpServer::register_routes() {
 
         const std::string mime = mime_for_path(target.full_path);
         const auto file_size = static_cast<std::size_t>(target.file_size);
+        // 复用单条流对应的 torrent_info 与 64 KiB 读取缓冲，消除逐片回调中的高频堆分配与引用计数开销
+        auto cached_ti = target.handle.torrent_file();
         auto reader_target = std::move(target);
         auto last_piece = std::make_shared<std::atomic<int>>(-1);
         auto cached_ifs = std::make_shared<std::ifstream>();
+        constexpr std::size_t kChunk = 64 * 1024;
+        auto read_buf = std::make_shared<std::vector<char>>(kChunk);
         res.set_content_provider(
             file_size,
             mime.c_str(),
-            [this, reader_target, last_piece, cached_ifs, is_preview, is_tail_probe, stream_gen](
+            [this, reader_target, cached_ti, last_piece, cached_ifs, read_buf, is_preview, is_tail_probe, stream_gen](
                 std::size_t offset,
                 std::size_t length,
                 httplib::DataSink& sink
@@ -299,7 +288,7 @@ void LocalHttpServer::register_routes() {
                 if (should_abort()) return false;
 
                 const std::int64_t cur_pos = static_cast<std::int64_t>(offset);
-                auto ti = reader_target.handle.torrent_file();
+                auto ti = cached_ti ? cached_ti : reader_target.handle.torrent_file();
                 if (!ti) return false;
                 const std::int64_t pl = ti->piece_length();
                 if (pl <= 0) return false;
@@ -344,16 +333,14 @@ void LocalHttpServer::register_routes() {
                 }
                 cached_ifs->clear();
                 cached_ifs->seekg(cur_pos, std::ios::beg);
-                constexpr std::size_t kChunk = 64 * 1024;
-                std::vector<char> buf(std::min(batch_len, kChunk));
                 std::size_t remaining = batch_len;
                 while (remaining > 0) {
                     if (should_abort()) return false;
-                    const std::size_t want = std::min(remaining, buf.size());
-                    cached_ifs->read(buf.data(), static_cast<std::streamsize>(want));
+                    const std::size_t want = std::min(remaining, read_buf->size());
+                    cached_ifs->read(read_buf->data(), static_cast<std::streamsize>(want));
                     const std::streamsize got = cached_ifs->gcount();
                     if (got <= 0) return false;
-                    if (!sink.write(buf.data(), static_cast<std::size_t>(got))) {
+                    if (!sink.write(read_buf->data(), static_cast<std::size_t>(got))) {
                         return false;
                     }
                     remaining -= static_cast<std::size_t>(got);

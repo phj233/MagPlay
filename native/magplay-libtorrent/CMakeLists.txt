@@ -5,6 +5,11 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
+if(MSVC)
+    # JDK/JBR 内置旧版 msvcp140.dll（如 14.29），MSVC 14.40+ 的 constexpr std::mutex 会在 _Mtx_lock 解引用空指针崩溃
+    add_compile_definitions(_DISABLE_CONSTEXPR_MUTEX_CONSTRUCTOR)
+endif()
+
 option(MAGPLAY_BUILD_SHARED "构建共享库（Android / Desktop JNI）" ON)
 option(MAGPLAY_BUILD_STATIC "构建静态库（iOS C-Interop）" OFF)
 option(MAGPLAY_USE_OPENSSL "启用 OpenSSL（HTTPS Tracker、MSE/PE 加密与 HTTPS 列表拉取）" ON)
@@ -143,6 +148,10 @@ endif()
 # ---------- 5. MagPlay 原生引擎源码 ----------
 set(MAGPLAY_LT_SOURCES
     src/engine.cpp
+    src/engine_helpers.cpp
+    src/engine_torrents.cpp
+    src/engine_stats.cpp
+    src/engine_streaming.cpp
     src/http_server.cpp
     src/tracker_ops.cpp
     src/network_diag.cpp

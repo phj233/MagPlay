@@ -181,6 +181,7 @@ private:
 
     std::string download_dir_;
     std::string session_dir_;
+    std::string resume_dir_;
     std::vector<std::string> default_trackers_;
     EngineConfig config_;
     nlohmann::json player_state_ = nlohmann::json::object();

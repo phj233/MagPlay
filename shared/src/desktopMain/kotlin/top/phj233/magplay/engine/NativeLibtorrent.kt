@@ -30,9 +30,20 @@ internal object NativeLibtorrent {
             val tmpDir = Files.createTempDirectory("magplay-native").toFile()
             tmpDir.deleteOnExit()
             // Windows 动态链接 OpenSSL 时，先将同目录打入 JAR 的依赖 DLL 解压并预加载
+            // 需兼容 choco 新版 OpenSSL 4.x 与旧版 3.x，且必须先加载 libcrypto 再加载 libssl
             val isWindows = System.getProperty("os.name").orEmpty().contains("win", ignoreCase = true)
             if (isWindows) {
-                for (depName in listOf("libcrypto-3-x64.dll", "libssl-3-x64.dll")) {
+                val depNames = listOf(
+                    "libcrypto-4-x64.dll",
+                    "libcrypto-4.dll",
+                    "libcrypto-3-x64.dll",
+                    "libcrypto-3.dll",
+                    "libssl-4-x64.dll",
+                    "libssl-4.dll",
+                    "libssl-3-x64.dll",
+                    "libssl-3.dll",
+                )
+                for (depName in depNames) {
                     val depStream = NativeLibtorrent::class.java.getResourceAsStream("/$depName") ?: continue
                     val depFile = File(tmpDir, depName)
                     depFile.deleteOnExit()
