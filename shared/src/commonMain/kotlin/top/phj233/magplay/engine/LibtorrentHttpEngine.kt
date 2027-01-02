@@ -14,7 +14,6 @@ import kotlinx.serialization.json.Json
 import top.phj233.magplay.i18n.I18n
 import top.phj233.magplay.model.*
 import top.phj233.magplay.util.MagnetUriParser
-import top.phj233.magplay.util.MediaFileClassifier
 import top.phj233.magplay.util.TrackerNormalizer
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -43,37 +42,7 @@ class LibtorrentHttpEngine(
             withContext(Dispatchers.Default) {
                 runCatching {
                     val normalized = TrackerNormalizer.normalize(trackers)
-                    val (clientName, peerPrefix) = config.resolveClientIdentity()
-                    val configDto = NativeEngineConfig(
-                        peerLimit = config.peerLimit.takeIf { it > 0 },
-                        maxRequestWindow = config.maxRequestWindow.takeIf { it > 0 },
-                        tokioWorkerThreads = config.tokioWorkerThreads.takeIf { it > 0 },
-                        blockingWorkerThreads = config.blockingWorkerThreads.takeIf { it > 0 },
-                        concurrentInitLimit = config.concurrentInitLimit.takeIf { it > 0 },
-                        downloadBps = config.downloadLimitKBps.takeIf { it > 0 }?.let { it.toLong() * 1024L },
-                        uploadBps = config.uploadLimitKBps.takeIf { it > 0 }?.let { it.toLong() * 1024L },
-                        enableDht = config.enableDht,
-                        enableLsd = config.enableLsd,
-                        enableUtp = config.enableUtp,
-                        enableUpnp = config.enableUpnp,
-                        enableNatPmp = config.enableNatPmp,
-                        enableEncryption = config.enableEncryption,
-                        enableWebtorrent = config.enableWebtorrent,
-                        enableDhtAggressive = config.enableDhtAggressive,
-                        enableAntiLeech = config.enableAntiLeech,
-                        enableMcp = config.enableMcpServer,
-                        ipv4Only = config.ipv4Only,
-                        listenPort = config.listenPort.takeIf { it in 1024..65535 },
-                        connectTimeoutSec = config.connectTimeoutSec.takeIf { it > 0 },
-                        clientNameAndVersion = clientName,
-                        peerIdPrefix = peerPrefix,
-                        blocklistUrl = config.blocklistUrl.trim().takeIf {
-                            it.startsWith("http://", ignoreCase = true) || it.startsWith("https://", ignoreCase = true)
-                        },
-                        allowlistUrl = config.allowlistUrl.trim().takeIf {
-                            it.startsWith("http://", ignoreCase = true) || it.startsWith("https://", ignoreCase = true)
-                        },
-                    )
+                    val configDto = config.toNativeConfig()
                     val raw = TorrentBridge.start(
                         downloadDir = downloadDir,
                         trackersJson = json.encodeToString(normalized),
@@ -134,15 +103,7 @@ class LibtorrentHttpEngine(
             added.details
         }
 
-        val files = details.files.orEmpty().mapIndexed { index, file ->
-            TorrentFileInfo(
-                index = index,
-                name = file.name,
-                path = file.components.joinToString("/").ifBlank { file.name },
-                size = file.length,
-                isVideo = MediaFileClassifier.isVideo(file.name),
-            )
-        }
+        val files = mapTorrentFiles(details.files)
         MagnetInfo(
             infoHash = details.infoHash,
             name = details.name ?: parsedUri.displayName ?: details.infoHash,
@@ -170,13 +131,7 @@ class LibtorrentHttpEngine(
         val idOrHash = details.id?.toString() ?: details.infoHash
         // 单文件种子无需过滤 only_files；多文件种子处于 initializing 态时先直接启动流式播放
         if (details.files.orEmpty().size > 1) {
-            try {
-                updateOnlyFiles(idOrHash, listOf(fileIndex))
-            } catch (e: CancellationException) {
-                throw e
-            } catch (err: Exception) {
-                if (err.message?.contains("initializing", ignoreCase = true) != true) throw err
-            }
+            applyOnlyFilesSafe(idOrHash, listOf(fileIndex))
         }
         // 确保种子退出 PAUSED 状态并进入活跃下载（避免 ExoPlayer 首次打开即失败）
         var lastResumeError: Throwable? = null
@@ -260,23 +215,8 @@ class LibtorrentHttpEngine(
             parameter("state", "live")
         }.bodyOrThrow()
         val parsed = json.decodeFromString<EnginePeerStatsResponse>(text)
-        parsed.peers.entries.map { (addr, detail) ->
-            PeerInfo(
-                address = addr,
-                clientName = detail.clientName?.takeIf { it.isNotBlank() } ?: I18n.strings.unknownClient,
-                connKind = detail.connKind.uppercase().ifBlank { "TCP" },
-                state = detail.state,
-                downloadedBytes = detail.counters.fetchedBytes,
-                uploadedBytes = detail.counters.uploadedBytes,
-                checkedPieces = detail.counters.checkedPieces,
-                errors = detail.counters.errors,
-                isSeeder = detail.isSeeder,
-                havePieces = detail.havePieces,
-                totalPieces = detail.totalPieces,
-                isChoked = detail.isChoked,
-                inflightRequests = detail.inflightRequests,
-            )
-        }.sortedByDescending { it.downloadedBytes + it.uploadedBytes }
+        parsed.peers.entries.map { (addr, detail) -> detail.toDomain(addr) }
+            .sortedByDescending { it.downloadedBytes + it.uploadedBytes }
     }
 
     override suspend fun getPieceMap(idOrHash: String): Result<PieceMap> = runCatching {
@@ -338,14 +278,7 @@ class LibtorrentHttpEngine(
                 trackersChecked = parsed.trackersChecked,
                 trackersSucceeded = parsed.trackersSucceeded,
                 message = localizedMessage,
-                details = parsed.details.map { detail ->
-                    TrackerAnnounceStatus(
-                        url = detail.url,
-                        ok = detail.ok,
-                        peers = detail.peers,
-                        error = detail.error,
-                    )
-                },
+                details = parsed.details,
             )
         }
     }
@@ -419,16 +352,19 @@ class LibtorrentHttpEngine(
         }
         val added = json.decodeFromString<EngineAddResponse>(response.bodyOrThrow())
         if (!listOnly && !onlyFiles.isNullOrEmpty() && added.details.files.orEmpty().size > 1) {
-            val idOrHash = added.id?.toString() ?: added.details.infoHash
-            try {
-                updateOnlyFiles(idOrHash, onlyFiles)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (err: Exception) {
-                if (err.message?.contains("initializing", ignoreCase = true) != true) throw err
-            }
+            applyOnlyFilesSafe(added.id?.toString() ?: added.details.infoHash, onlyFiles)
         }
         return added
+    }
+
+    private suspend fun applyOnlyFilesSafe(idOrHash: String, onlyFiles: List<Int>) {
+        try {
+            updateOnlyFiles(idOrHash, onlyFiles)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (err: Exception) {
+            if (err.message?.contains("initializing", ignoreCase = true) != true) throw err
+        }
     }
 
     private suspend fun updateOnlyFiles(idOrHash: String, onlyFiles: List<Int>) {
@@ -462,58 +398,5 @@ class LibtorrentHttpEngine(
             error(I18n.strings.errEngineHttpFailed(status.value, text))
         }
         return text
-    }
-
-    private fun EngineTorrentDetails.toDomain(magnetLink: String): DownloadTask {
-        val s = stats
-        val total = s?.totalBytes ?: files?.sumOf { it.length } ?: 0L
-        val progressBytes = s?.progressBytes ?: 0L
-        val progress = when {
-            s?.finished == true -> 1f
-            total > 0L -> (progressBytes.toDouble() / total.toDouble()).toFloat().coerceIn(0f, 1f)
-            else -> 0f
-        }
-        val state = when {
-            s?.finished == true -> DownloadState.COMPLETED
-            s?.state == "paused" -> DownloadState.PAUSED
-            s?.state == "error" -> DownloadState.ERROR
-            s?.state == "live" -> DownloadState.DOWNLOADING
-            else -> DownloadState.INITIALIZING
-        }
-        val downBps = ((s?.live?.downloadSpeed?.mbps ?: 0.0) * 1_000_000.0 / 8.0).toLong()
-        val upBps = ((s?.live?.uploadSpeed?.mbps ?: 0.0) * 1_000_000.0 / 8.0).toLong()
-        return DownloadTask(
-            id = id ?: -1,
-            infoHash = infoHash,
-            name = name ?: infoHash,
-            magnetLink = magnetLink,
-            outputFolder = outputFolder,
-            totalBytes = total,
-            progressBytes = progressBytes,
-            progress = progress,
-            downloadSpeedBytesPerSec = downBps,
-            uploadSpeedBytesPerSec = upBps,
-            connectedPeers = s?.live?.snapshot?.peerStats?.live ?: 0,
-            totalPeers = s?.live?.snapshot?.peerStats?.seen ?: 0,
-            state = state,
-            files = files.orEmpty().mapIndexed { index, file ->
-                TorrentFileInfo(
-                    index = index,
-                    name = file.name,
-                    path = file.components.joinToString("/").ifBlank { file.name },
-                    size = file.length,
-                    isVideo = MediaFileClassifier.isVideo(file.name),
-                )
-            },
-            error = s?.error,
-            uploadedBytes = s?.uploadedBytes ?: s?.live?.snapshot?.uploadedBytes ?: 0L,
-            fetchedBytes = s?.live?.snapshot?.fetchedBytes ?: 0L,
-            checkedPieces = s?.live?.snapshot?.checkedPieces ?: 0,
-            seeders = s?.live?.snapshot?.peerStats?.liveSeeders ?: 0,
-            connectingPeers = s?.live?.snapshot?.peerStats?.connecting ?: 0,
-            queuedPeers = s?.live?.snapshot?.peerStats?.queued ?: 0,
-            deadPeers = s?.live?.snapshot?.peerStats?.dead ?: 0,
-            etaText = s?.live?.timeRemaining?.humanReadable,
-        )
     }
 }

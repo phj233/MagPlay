@@ -2,6 +2,26 @@ package top.phj233.magplay.engine
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import top.phj233.magplay.model.TrackerAnnounceStatus
+
+/**
+ * 播放页上报给内置 MCP 服务的状态快照 DTO（跨平台复用，避免 UI 层手拼 JSON）。
+ */
+@Serializable
+data class PlayerStatePayload(
+    @SerialName("info_hash") val infoHash: String,
+    @SerialName("file_index") val fileIndex: Int,
+    val title: String,
+    @SerialName("is_playing") val isPlaying: Boolean,
+    @SerialName("is_buffering") val isBuffering: Boolean,
+    @SerialName("position_ms") val positionMs: Long,
+    @SerialName("duration_ms") val durationMs: Long,
+    @SerialName("buffered_position_ms") val bufferedPositionMs: Long,
+    @SerialName("playback_speed") val playbackSpeed: Float,
+    @SerialName("video_width") val videoWidth: Int,
+    @SerialName("video_height") val videoHeight: Int,
+    @SerialName("error_message") val errorMessage: String? = null,
+)
 
 @Serializable
 internal data class NativeStartResponse(
@@ -51,21 +71,14 @@ internal data class NativeReannounceRequest(
 )
 
 @Serializable
-internal data class NativeTrackerAnnounceDetail(
-    val url: String = "",
-    val ok: Boolean = false,
-    val peers: Int = 0,
-    val error: String? = null,
-)
-
-@Serializable
 internal data class NativeReannounceResponse(
     @SerialName("info_hash") val infoHash: String = "",
     @SerialName("peers_found") val peersFound: Int = 0,
     @SerialName("trackers_checked") val trackersChecked: Int = 0,
     @SerialName("trackers_succeeded") val trackersSucceeded: Int = 0,
     val message: String = "",
-    val details: List<NativeTrackerAnnounceDetail> = emptyList(),
+    // 直接复用领域模型 TrackerAnnounceStatus，消除重复 DTO 与二次 map 分配
+    val details: List<TrackerAnnounceStatus> = emptyList(),
     val ok: Boolean = true,
     val error: String? = null,
 )

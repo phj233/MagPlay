@@ -60,30 +60,11 @@ data class EnginePerformanceConfig(
 ) {
     /**
      * 判断需要重启引擎才能生效的结构性并发与协议参数是否一致。
+     * 排除预设编号与支持热生效的上下行限速字段，新增拓扑字段时自动参与比较。
      */
     fun hasSameRuntimeTopology(other: EnginePerformanceConfig): Boolean =
-        peerLimit == other.peerLimit &&
-            maxRequestWindow == other.maxRequestWindow &&
-            tokioWorkerThreads == other.tokioWorkerThreads &&
-            blockingWorkerThreads == other.blockingWorkerThreads &&
-            concurrentInitLimit == other.concurrentInitLimit &&
-            enableDht == other.enableDht &&
-            enableLsd == other.enableLsd &&
-            enableUtp == other.enableUtp &&
-            enableUpnp == other.enableUpnp &&
-            enableNatPmp == other.enableNatPmp &&
-            enableEncryption == other.enableEncryption &&
-            enableWebtorrent == other.enableWebtorrent &&
-            enableDhtAggressive == other.enableDhtAggressive &&
-            enableAntiLeech == other.enableAntiLeech &&
-            enableMcpServer == other.enableMcpServer &&
-            ipv4Only == other.ipv4Only &&
-            listenPort == other.listenPort &&
-            connectTimeoutSec == other.connectTimeoutSec &&
-            clientPresetIndex == other.clientPresetIndex &&
-            customClientName == other.customClientName &&
-            blocklistUrl == other.blocklistUrl &&
-            allowlistUrl == other.allowlistUrl
+        copy(presetIndex = 0, downloadLimitKBps = 0, uploadLimitKBps = 0) ==
+            other.copy(presetIndex = 0, downloadLimitKBps = 0, uploadLimitKBps = 0)
 
     /**
      * 解析发送给 Tracker/Peer 的客户端名与 Azureus 风格 8 字节 Peer ID 前缀。
